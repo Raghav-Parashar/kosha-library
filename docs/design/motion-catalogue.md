@@ -1,0 +1,173 @@
+# Kosha motion catalogue
+
+Exact values lifted from the reference implementation
+(https://claude.ai/artifact/91WeeiLhZnUYfU51BK3E33). This file is the source for
+`apps/web/src/design/motion.ts`, the single motion config required by DESIGN.md §0.3.
+Where the artifact and DESIGN.md disagree, DESIGN.md wins; each such case is marked **⚠ spec wins**.
+
+## Easings and durations
+| Name | Value | Used for |
+|---|---|---|
+| `arrive` (EZ) | `cubic-bezier(.16,1,.3,1)` | arrivals, riffle, slip-up, spine hover, spine→cover |
+| `stamp` (BK) | `cubic-bezier(.34,1.56,.64,1)` | stamps, ribbons, drops, pinned notices, stand-up |
+| `turn` | `cubic-bezier(.65,0,.35,1)` | page turns, slip into pocket, card filed, sheet dismiss, scan sweep |
+| `wheel` | `cubic-bezier(.2,.7,.2,1)` | stamp-wheel digits |
+| `easeInOutCubic(t)` | `t<.5 ? 4t³ : 1-(-2t+2)³/2` | scroll-scrubbed cover turn and stacks walk |
+| durations | micro 150 · UI 300–500 · page turn 800–1200 ms | |
+
+Reduced motion: every motion resolves to its final state; typing and streaming show full text at once; marbling stays interactive but static until touched; gilt is static.
+
+## Textures (CSS)
+- **Bookcloth** `.cloth` with `--c` colour:
+  `repeating-linear-gradient(0deg, rgba(255,255,255,.045) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0,0,0,.09) 0 1px, transparent 1px 3px), radial-gradient(120% 90% at 30% 20%, rgba(255,255,255,.08), rgba(0,0,0,.25))`.
+- **Paper grain**: fixed full-viewport overlay, SVG `feTurbulence type=fractalNoise baseFrequency=.8 numOctaves=3`, colour matrix to warm brown at alpha .22, overlay `opacity .35; mix-blend-mode: multiply`, `pointer-events:none`. Off for print, `prefers-reduced-data`, and on low-end devices.
+- **Gilt text** `.gilt`: `linear-gradient(100deg, #7d5d1f 0%, #b8913a 30%, #f3e0a2 calc(var(--gx) - 6%), #fff3c8 var(--gx), #d9b45c calc(var(--gx) + 6%), #8a6a24 100%)` clipped to text. `--gx` = pointer X as % of viewport, written on `pointermove` (passive). Static 50% under reduced motion.
+- **Skylight shafts** `.shaft`: `repeating-linear-gradient(115deg, rgba(255,250,235,0) 0 120px, rgba(255,248,225,.45) 120px 200px, rgba(255,250,235,0) 200px 360px)`, `mix-blend-mode: soft-light`, `animation: translateX(360px) 18s linear infinite`.
+- **Ruled paper** `.ruled` with `--L` line pitch and `--rc` rule colour: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--L) - 1px), var(--rc) calc(var(--L) - 1px), var(--rc) var(--L))`, `background-position: 0 var(--ry)`. Margin rule `rgba(142,47,42,.45)`; catalogue head line `rgba(142,47,42,.65)`.
+- **Ruled alignment** (`alignRules`): measure the baseline of the element marked `data-first` (insert a zero-size inline probe, read its top relative to the slip, divide by the current scale), then `--ry = ((baseline + 3 − (L − 1)) mod L + L) mod L`. `.hdr` lines are placed at `baseline − 1 + L × data-off`. Re-run on resize (debounced 200 ms) and after fonts load.
+- **Stamp** `.stampk`: IBM Plex Mono 700 14px, colour and 2.5px border `#8E2F2A`, radius 6px, padding 2px 8px, `rotate(-6deg)`, `mix-blend-mode: multiply`, opacity .9.
+- **AI mark** `.ai`: mono 600 12px, teal-2 text, 1px dashed border `rgba(29,92,88,.6)`, pill, background `rgba(29,92,88,.06)`.
+- **Check tag** `.chk`: 1.5px dotted `#B7781B` underline, then a `check` chip (mono 600 10px, `#7a4d0f` on `#f6dfb4`, radius 4px).
+
+## The mark (viewBox 0 0 120 120)
+- Spine `rect x18 y14 w26 h94 rx2.5`; gilt bands `rect x18 y24 w26 h3.2` and `y95`.
+- Lower cover `M47 57 L99 104 L92 111 L43 66 Z`.
+- Pages: strokes from (51, 61.5) to (95, 42), (98, 61.5) and (95, 81), width 2.4, round caps.
+- Upper cover (group `.lb`, transform-origin 47px 61px in view-box space) `M47 66 L99 19 L92 12 L43 57 Z`.
+- Ribbon `M51 63 L59 63 L61 117 L56 112 L51 117 Z`, marigold.
+- Colour variants: default (spine teal, covers madder, bands gilt, pages vellum); gilt (gradient `#7d5d1f → #f3e0a2 @.42 → #c9a24a @.58 → #7a5b1e`, bands `#5a4416`, pages teal); mono (all one colour, pages `#F4EDE0`); dark header (spine `#E9DFC9`, covers `#E7CF8A`, pages ink).
+- **Build, once per session**: spine `translateY(40px)`, opacity 0 → rest over 0.6s with `arrive`; upper cover `rotate(84deg)` → 0 over 0.9s with `stamp`, delay 0.45s; pages fade in over 0.4s, delay 1s; ribbon `scaleY(0)` → 1 over 0.7s with `stamp`, delay 1.1s (origin at the top).
+- **Scroll ribbon**: fixed at the top right (`right: clamp(10px, 2.4vw, 34px)`), 16px wide, height = scroll progress × (innerHeight − 40). Gradient `90deg #c97f12, #f2a33a 40%, #f7c46e 55%, #d98c19`, plus a 10px swallowtail `clip-path: polygon(0 0,100% 0,100% 100%,50% 30%,0 100%)`.
+
+## Landing: cover opens
+- Section height `420vh`; sticky stage `top: header height`, `height: 100vh − header`.
+- Book 1000×640 with `perspective: 2600px`, scaled by `min(innerWidth × .94 / 1000, (stageH − 80) / 640)`.
+- Leaves: `left: 500px; width: 500px; transform-origin: 0 50%; preserve-3d`, with two faces each using `backface-visibility: hidden`.
+- `raw = clamp(−rect.top / (sectionH − innerH)) × 3`.
+  - `e1 = easeInOutCubic(seg(raw, .3, 1.1))` (cover); `e2 = easeInOutCubic(seg(raw, 1.6, 2.4))` (flyleaf).
+  - Cover `rotateY(−180·e1)`; flyleaf `rotateY(−180·e2)`; z-index swaps at e = .5 (cover 30 → 11, flyleaf 20 → 12).
+  - Shading opacity is `sin(π·e) × .9`. The shade gradient is `90deg rgba(0,0,0,.45) → 0 at 70%` for the cover, and .30 for the flyleaf.
+  - Spread `translateX(−250·(1 − e1))`, so the closed book sits centred.
+  - Caption steps: raw < .95 shows the cover caption, < 2.1 the endpaper caption, and anything higher the first-page caption.
+  - At raw > 2.2 the ready-hold ribbon drops once.
+  - Reduced motion: `e1 = raw > .7 ? 1 : 0`, `e2 = raw > 2 ? 1 : 0`.
+- Persona button: smooth-scroll to `sectionTop + (sectionH − innerH) × .92` (instant under reduced motion).
+- **Enter** (the spec's "cover lifts 2°"): `translateY(0 → −10px → 0)` and `rotate(0 → −1.5deg → 0)` over 1400 ms ease-in-out, delay 300 ms. **⚠ spec wins**: use −2°.
+
+## Marbling (Canvas 2D, closed form)
+Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod 2147483647`).
+- `drop(x, y, r)`: every existing point `p` moves to `c + (p − c)·√(1 + r²/|p − c|²)`. The new drop is a circle of n points (160 when interactive, 48 in `classic`).
+- `tine(bx, by, m, z, c, along)`: displacement `z · 0.5^(d/c)` along unit vector m, where d is the perpendicular distance to the line. With `along`, multiply by `exp(−t²/2·along²)` and skip drops whose bounding box is outside `along × 3.2`.
+- `refine()`: add a midpoint wherever an edge is longer than √12 px, while the drop has 1100 points or fewer.
+- `classic(seed)`: a hex grid of drops spaced `s = min(W, H)/4.2`, 12 rings at r = .16s, palette cycling.
+  - Horizontal tines every .18s, alternating z ±.38s, c = .07s.
+  - Then vertical tines every .11s, alternating z ±.12s, c = .035s, with refines in between.
+- Pointer handling:
+  - Drag: when the pointer has moved at least 2px, apply `tine(p, dir, min(L·1.6, 26), 7, along 60)`, refining 20% of the time.
+  - Click without moving: drop with r = 18–40.
+  - Pointer capture on press; `touch-action: none`.
+- Rendering is dirty-flag based, from a single rAF loop, with DPR capped at 2.
+- Endpaper palette: `#123F3D #F3EBDD #8E2F2A #B8913A #2C4A7A #EADFCB #1D5C58 #C9A779` on `#EADFCB`.
+- Each member's endpaper is seeded from a stable hash of their member ID, computed on the client and never sent anywhere.
+
+## BookSpine
+- Width `30 + min(26, title.length × .9)` px. Height comes from the page count when known (the demo used 205–265px, seeded).
+- Spine face uses `.cloth`, radius `3px 3px 1px 1px`, `box-shadow: inset 4px 0 6px −2px rgba(0,0,0,.35), inset −3px 0 4px −2px rgba(255,255,255,.15)`.
+- Two gilt bands (3px, `linear-gradient(90deg, #7d5d1f, #e7cf8a, #8a6a24)`, opacity .85).
+- Title runs vertically (`writing-mode: vertical-rl`) in Caslon Display 15px; the author's surname is 10px Hanken at 0.8 opacity.
+- Call-number label: a `#fbf6e6` plate, Plex Mono 600 8.5px/1.25, two lines (class, then cutter), with a 6px status dot. Below the shelf, the status is also given as a word.
+- Text colour: `#f3e6c4`, or `#2a2214` on light cloth.
+- **Tilt** (hover or focus): `translateY(−18px) rotateX(−8deg) translateZ(30px)` over 0.35s with `arrive`; origin at the bottom centre; the shelf has `perspective: 1400px; perspective-origin: 50% 30%`.
+- **Trolley lean** (one rAF loop per shelf):
+  - `v += ((Δscroll / Δt · 1000) − v) × .12`, with Δt at least 16 ms.
+  - `target = clamp(−v/260, −9, 9)°`.
+  - Book i: `ang_i += (target·(1 + .04i) − ang_i) × (.1 − .004i)`, applied as `rotate(ang_i)` around the bottom centre.
+  - Target is 0 under reduced motion.
+- Semantics: `role=button`, `tabindex=0`, `aria-label` set to "title by author, status"; Enter or Space opens the book.
+
+## Spine → cover (book page)
+- Overlay: background `rgba(28,26,23,0 → .55)` over 0.4s. The panel goes from opacity 0 and `translateY(30px)` to rest, with opacity over 0.35s and the transform over 0.45s, both `arrive`.
+- Shared element: a ghost `.cloth` element in the book's colour, moved from the spine's rect to the cover's rect using `perspective(700px) rotateY(70deg)` → `perspective(700px) rotateY(−14deg)` over 620 ms with `arrive`. The real cover stays hidden until the ghost finishes.
+  - Implementation: View Transitions API where supported, otherwise a Motion `layoutId` / ghost.
+- The cover rests at `rotateY(−14deg)` and follows the cursor, up to ±4°.
+- Closing returns focus to the spine that opened the page. Esc closes.
+
+## Date stamp
+- Keyframes: `{scale 1.6, opacity 0} → {scale .94, opacity .9 @60%} → {scale 1}`, 480 ms ease-out. Rotation is kept: −6° by default, −3° on pockets, ±2° on repeat stamps.
+- Under reduced motion it appears in its final state.
+
+## Hold slip (ProposedAction)
+- Slip: `#fffdf6`, 1px border `rgba(28,26,23,.2)`, radius 4px.
+- Perforated stub: 8px wide, `radial-gradient(circle at 0 8px, transparent 4px, #fffdf6 4.5px) 0 0 / 8px 16px`, with a 1px dashed right border.
+- Arrival: opacity 0 and `translateY(16px)` → rest, opacity over 0.4s, transform over 0.5s with `arrive`. It arrives 250 ms after the answer finishes streaming.
+- Confirm: stamp (480 ms), then at +700 ms the slip goes `translateY(70px) scale(.55)`, opacity 0, over 600 ms with `turn` (into the pocket); the pocket count increases by one.
+- Not now: `scaleY(0)`, opacity 0, over 350 ms ease-in.
+- The slip appears only from the server's proposal object. The confirm button calls the API, never the model.
+
+## Enquiry desk (Search / Ask)
+- Typing the query into the holder: 24 ms per character (demo or replay only; live typing is the user's own).
+- Riffle: results go from opacity 0, `translateY(26px) rotate(−1deg)` to rest over 500 ms with `arrive`, delay k × 90 ms, at most 8 cards.
+- Voice: the main answer starts 400 ms after the cards and streams word by word into an `aria-live=polite` region. Demo pacing is 55 ms per word for the main answer, then 40 ms per word for the secondary sentence after +200 ms. Live answers stream at the model's pace.
+- Card hover: lift.
+- Reorder: FLIP.
+
+## Pockets (My shelf)
+- Slip card on hover: `translateY(−14px)` over 0.5s with `arrive`.
+- Renew: stamps land on the next ruled line, 350 ms apart (`scale 1.7 → .94 → 1`, rotate −3°); the due label turns on-shelf green.
+- Kraft pocket: `linear-gradient(#d4b588, #c09a66)`, radius `4px 4px 10px 10px`, `inset 0 14px 0 rgba(0,0,0,.06)`.
+
+## Ribbon drop (ready hold)
+- Height 0 → 70px over 1.1s with `stamp`, origin at the top, with a swallowtail end.
+- **⚠ spec wins**: it swings once (rotate 0 → 3° → 0, 3s ease-in-out, a single iteration) and settles. The artifact loops this forever; the spec says it settles.
+
+## Stamp wheels (KPIs)
+- Each digit is a 52px-tall drum (`linear-gradient(#e4d6bb, #f7efde 40%, #f7efde 60%, #e4d6bb)`, radius 4).
+- The drum's sequence is 8 values starting at (digit + 3) mod 10, ending on the target digit.
+- It animates `translateY(0 → −52·(n−1))` over `900 + i·160` ms with `wheel`, staggered by 150 ms per KPI.
+- Commas are static 12px gaps.
+
+## Room enter vocabulary (`playRoom`)
+Runs when a room's view first crosses 45% visibility. The delay `d` starts at 120 ms and accumulates as listed; the defaults are 600 ms, `arrive`, `fill: backwards`.
+| key | keyframes | timing | +d |
+|---|---|---|---|
+| rise | opacity 0, y 18px → rest | 600 ms | +55 |
+| drop | opacity 0, y −46px → rest | 700 ms `stamp` | +90 |
+| riffle | opacity 0, y 30px, rotate −2° → rest | delay d+500, 520 ms | +90 |
+| lift | y 0 → −10px → 0, rotate 0 → −1.5° (spec −2°) → 0 | delay 300, 1400 ms ease-in-out | — |
+| ribbon | scaleY 0 → 1.08 @70% → 1 | delay d+500, 800 ms `stamp` | +100 |
+| slipup | y 120px, opacity 0 → rest | 800 ms | +140 |
+| standup | rotateX 80°, opacity 0 → rest | 800 ms `stamp` | +130 |
+| spin | rotate −200° → 0 | 1400 ms | — |
+| type | 22 ms per character, sequential | — | — |
+| stream | 60 ms per word, delay d+600 | — | — |
+| grow | scaleX 0 → 1 | delay d+400, 800 ms | +100 |
+| wheel | see stamp wheels | — | +150 |
+| sweep | scan line top 54px → bottom, opacity 1 | 1200 ms `turn` | — |
+| scanv | camera line top 0 → 100% | 1100 ms × 3, alternate, ease-in-out | — |
+| sheet | y 100% → 0 | delay 1400, 700 ms | — |
+| swing | rotateY −70° → 0 | 900 ms | +200 |
+| peel | clip-path inset(0 0 100% 0) → inset(0) | 900 ms | +200 |
+| pinned | opacity 0, y −30px, scale 1.06 → rest | 650 ms `stamp` | +140 |
+
+## Room click interactions
+- **Approve and file** (catalogue card): stamp, then at +600 ms `translate(−300px, 320px) scale(.5)`, opacity 0, over 800 ms with `turn`, into the drawer.
+- **Approve and add** (phone sheet): stamp, then at +700 ms the sheet goes `translateY(0 → 100%)` over 700 ms with `turn`.
+- **Place a hold** (book page): a "you" row joins the queue with a marigold bar (opacity 0, y 10px → rest, 400 ms), and the stamp reads `YOU ARE 3RD`.
+- **Delete history** (vault): the envelope shreds into 14 strips. Each strip moves `translateY(160 + (i mod 3)·30 px) rotate(±8°)` to opacity 0 over 900 ms ease-in, with delay 500 + 30i ms.
+- **Export** (vault): a `SEALED` stamp.
+- **Turn off history** (vault): an `OFF` stamp.
+- **Scan** (desk): a beam travels top 0 → 100% over 600 ms. At 550 ms the target flashes `rgba(242,163,58,.35)` and fades back over 500 ms, the result line appears, and after the copy scan the slip is stamped with the due date.
+- **Next member** (register): the top card goes `rotateX(0 → −100deg)` to opacity 0 over 450 ms ease-in, then moves to the back of the file.
+- **Mark collected** (pickup shelf): the book and its slip go `translateY(−60px)` to opacity 0 over 600 ms ease-in, leaving a gap.
+- **Collect fine**: the receipt tears off with `translateY(−20px) rotate(−3deg)` to opacity 0 over 700 ms ease-in.
+- **Waive fine**: a `WAIVED` stamp. A reason is required first.
+- **Calendar day** (notice board): the cell fills `#f6d9d4` and gets a `CLOSED` stamp (mono 700 8px, rotate −8°).
+- **Order / Confirm purchase**: a `PURCHASE SLIP FILED` or `ORDER FILED · date` stamp.
+
+## Stacks walk (CSS preview now, three.js later)
+- Section height `460vh`, sticky, `perspective: 620px; perspective-origin: 50% 45%`.
+- `p += (progress − p) × .1`; `walk = ease(clamp(p/.8))`; `turn = ease(clamp((p − .72)/.28))`.
+- World transform: `translateZ(620px) rotateY(−24·turn°) translateZ(1720·walk − 620 px)`.
+- Target spine glow opacity: `.15 + .85·clamp((p − .35)/.3)`.
+- Caption cards switch at p = .35 and .72.
+- Fog: `radial-gradient(circle at 50% 45%, rgba(14,11,7,.96) 0, rgba(14,11,7,.6) 9%, transparent 34%)`, plus a vignette.

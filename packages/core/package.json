@@ -1,0 +1,16 @@
+{
+  "name": "@kosha/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Domain rules: loans, holds, fines, policies, calendar. Framework-free; every caller passes an Actor and a transaction.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5"
+  }
+}

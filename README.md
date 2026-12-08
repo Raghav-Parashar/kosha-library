@@ -1,0 +1,16 @@
+# Kosha Library · कोश
+
+An AI-assisted library system that opens like a book. Search a large catalogue instantly, ask a librarian that only answers from the catalogue, and stamp your own hold slips. Librarians scan an ISBN to catalogue a book and see what to buy next.
+
+Status: early build. See [docs/DESIGN.md](docs/DESIGN.md) for the design and [the system spec](docs/superpowers/specs/2026-12-09-kosha-library-design.md) for architecture.
+
+## Develop
+
+Requires Node 24 and pnpm 11.
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Copy `.env.example` to `apps/web/.env.local` to enable databases and AI providers; everything is optional for UI work.

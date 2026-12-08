@@ -1,0 +1,37 @@
+# Legacy code is kept on disk for reference only. It contains committed secrets
+# (a leaked Google API key, local .env files) and raw MongoDB data, so it is never versioned.
+/legacy/
+
+# dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# builds
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# tests
+coverage/
+playwright-report/
+test-results/
+.promptfoo/
+
+# env: only the documented example is committed
+.env
+.env.*
+!.env.example
+
+# pipelines: downloaded dumps and generated data
+/pipelines/data/
+
+# misc
+.DS_Store
+*.pem
+*.log
+.vercel
+.turbo

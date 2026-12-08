@@ -1,0 +1,16 @@
+{
+  "name": "@kosha/ai",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Provider chain, librarian agent, guardrails, prompt builders and evals.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5"
+  }
+}

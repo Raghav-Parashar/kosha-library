@@ -1,0 +1,16 @@
+{
+  "name": "@kosha/db",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Drizzle schemas and migrations for the circulation and discovery databases.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5"
+  }
+}
