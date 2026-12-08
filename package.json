@@ -13,7 +13,12 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present test",
+    "db:up": "docker compose up -d --wait",
+    "db:migrate": "pnpm --filter @kosha/db db:migrate",
+    "db:seed": "pnpm --filter @kosha/core db:seed",
+    "db:reset": "pnpm --filter @kosha/core db:reset",
+    "db:generate": "pnpm --filter @kosha/db db:generate"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.2",
