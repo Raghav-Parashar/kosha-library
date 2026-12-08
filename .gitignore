@@ -35,3 +35,6 @@ test-results/
 *.log
 .vercel
 .turbo
+
+# MCP tool output
+.playwright-mcp/

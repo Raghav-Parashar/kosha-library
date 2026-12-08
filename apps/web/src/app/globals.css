@@ -1,1 +1,403 @@
 @import "tailwindcss";
+
+/* Kosha tokens: docs/DESIGN.md §2. Motion values arrive as custom properties
+   from src/design/motion.ts (set on <html> by the root layout). */
+
+:root {
+  color-scheme: light;
+  --vellum: #f3ebdd;
+  --vellum-2: #eadfcb;
+  --sheet: #fbf7ee;
+  --ink: #1c1a17;
+  --ink-2: #5c554b;
+  --cloth-teal: #123f3d;
+  --cloth-teal-2: #1d5c58;
+  --cloth-madder: #8e2f2a;
+  --gilt: #b8913a;
+  --marigold: #f2a33a;
+  --on-shelf: #2f6b4f;
+  --waitlist: #b7781b;
+  --endpaper-blue: #2c4a7a;
+  --oak: #6b4a2e;
+  --kraft: #c9a779;
+  --night-ink: #15130f;
+  --night-paper: #ede3d0;
+  --line: rgba(28, 26, 23, 0.12);
+
+  /* Fallback room = the reading room; <Room> overrides these. */
+  --room-bg: #efe6d4;
+  --room-paper: #fbf7ee;
+  --room-ink: #1c1a17;
+  --room-accent: #f2a33a;
+  --room-text: #1c1a17;
+  --room-text-2: #4a443c;
+  --room-line: rgba(0, 0, 0, 0.14);
+
+  --gx: 50%;
+
+  /* The default mark's inks (swapped in dark mode). */
+  --km-spine: #123f3d;
+  --km-cover: #8e2f2a;
+  --km-page: #f3ebdd;
+}
+
+/* Dark mode is the reading lamp: night ink ground, night paper text.
+   Rooms keep their own palettes. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --vellum: var(--night-ink);
+    --vellum-2: #1e1a14;
+    --sheet: #221d16;
+    --ink: var(--night-paper);
+    --ink-2: #b9ae9c;
+    --line: rgba(237, 227, 208, 0.14);
+    --km-spine: #e9dfc9;
+    --km-cover: #e7cf8a;
+    --km-page: #1c1a17;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --vellum: var(--night-ink);
+  --vellum-2: #1e1a14;
+  --sheet: #221d16;
+  --ink: var(--night-paper);
+  --ink-2: #b9ae9c;
+  --line: rgba(237, 227, 208, 0.14);
+  --km-spine: #e9dfc9;
+  --km-cover: #e7cf8a;
+  --km-page: #1c1a17;
+}
+
+@theme inline {
+  --color-vellum: var(--vellum);
+  --color-vellum-2: var(--vellum-2);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-teal: var(--cloth-teal);
+  --color-teal-2: var(--cloth-teal-2);
+  --color-madder: var(--cloth-madder);
+  --color-gilt: var(--gilt);
+  --color-marigold: var(--marigold);
+  --color-on-shelf: var(--on-shelf);
+  --color-waitlist: var(--waitlist);
+  --color-endpaper: var(--endpaper-blue);
+  --color-oak: var(--oak);
+  --color-kraft: var(--kraft);
+  --color-line: var(--line);
+  --color-room-bg: var(--room-bg);
+  --color-room-paper: var(--room-paper);
+  --color-room-ink: var(--room-ink);
+  --color-room-accent: var(--room-accent);
+  --color-room-text: var(--room-text);
+  --color-room-text-2: var(--room-text-2);
+  --color-room-line: var(--room-line);
+
+  --font-display: var(--font-caslon-display), Georgia, serif;
+  --font-voice: var(--font-caslon-text), Georgia, serif;
+  --font-sans: var(--font-hanken), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-deva: var(--font-devanagari), serif;
+
+  /* Corners by object, not one radius (DESIGN.md §2). */
+  --radius-spine: 3px;
+  --radius-slip: 4px;
+  --radius-control: 8px;
+  --radius-room: 14px;
+
+  --ease-arrive: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-stamp: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-turn: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    min-width: 0;
+  }
+  html {
+    scroll-padding-top: 64px;
+  }
+  body {
+    background: var(--vellum);
+    color: var(--ink-2);
+    font: 17px / 1.6 var(--font-sans);
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    color: var(--ink);
+    line-height: 1.06;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--marigold);
+    outline-offset: 2px;
+  }
+  [lang="hi"],
+  .deva {
+    font-family: var(--font-deva);
+  }
+}
+
+/* ---------- Paper grain: 3–6% multiply (spec), off for print, reduced data and low-end devices ---------- */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.22;
+  mix-blend-mode: multiply;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .32 0 0 0 0 .2 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+html.no-grain body::before {
+  display: none;
+}
+@media print {
+  body::before {
+    display: none;
+  }
+}
+@media (prefers-reduced-data: reduce) {
+  body::before {
+    display: none;
+  }
+}
+
+/* ---------- Bookcloth: two 1px weaves + soft light, colour from --c ---------- */
+.cloth {
+  background-color: var(--c, var(--cloth-teal));
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.045) 0 1px,
+      transparent 1px 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.09) 0 1px,
+      transparent 1px 3px
+    ),
+    radial-gradient(
+      120% 90% at 30% 20%,
+      rgba(255, 255, 255, 0.08),
+      rgba(0, 0, 0, 0.25)
+    );
+}
+
+/* ---------- Gilt: foil that catches the light at the cursor (--gx). Mark, covers, display ≥18px only ---------- */
+.gilt {
+  background: linear-gradient(
+    100deg,
+    #7d5d1f 0%,
+    #b8913a 30%,
+    #f3e0a2 calc(var(--gx) - 6%),
+    #fff3c8 var(--gx),
+    #d9b45c calc(var(--gx) + 6%),
+    #8a6a24 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---------- Ruled paper: lines at --L pitch, aligned to text baselines by alignRules() ---------- */
+.ruled {
+  position: relative;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--L) - 1px),
+    var(--rc) calc(var(--L) - 1px),
+    var(--rc) var(--L)
+  );
+  background-position: 0 var(--ry, 0px);
+}
+.ruled > .rule-margin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(142, 47, 42, 0.45);
+  pointer-events: none;
+}
+.ruled > .rule-head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  top: -9px;
+  background: rgba(142, 47, 42, 0.65);
+  pointer-events: none;
+}
+
+/* ---------- Stamp: Plex Mono, madder, inked onto paper ---------- */
+.stamp {
+  display: inline-block;
+  font: 700 14px var(--font-mono);
+  letter-spacing: 0.02em;
+  color: var(--stamp-ink, var(--cloth-madder));
+  border: 2.5px solid currentColor;
+  border-radius: 6px;
+  padding: 2px 8px;
+  transform: rotate(var(--stamp-rotate, -6deg));
+  mix-blend-mode: multiply;
+  opacity: 0.9;
+}
+
+/* On ruled paper a stamp must not make its row taller than one line: cancel
+   its padding and border in the line box so its date sits on the rule like
+   any other text, and the ink overprints the neighbouring lines. */
+.ruled .stamp {
+  margin-block: -4.5px;
+}
+
+/* ---------- AI mark and the "check" tag for AI-estimated fields ---------- */
+.ai-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 12px var(--font-mono);
+  color: var(--cloth-teal-2);
+  border: 1px dashed rgba(29, 92, 88, 0.6);
+  border-radius: 999px;
+  padding: 2px 9px;
+  background: rgba(29, 92, 88, 0.06);
+}
+.check {
+  border-bottom: 1.5px dotted var(--waitlist);
+}
+.check::after {
+  content: "check";
+  font: 600 10px var(--font-mono);
+  color: #7a4d0f;
+  background: #f6dfb4;
+  border-radius: 4px;
+  padding: 1px 5px;
+  margin-left: 6px;
+  vertical-align: 2px;
+}
+
+/* ---------- Skylight shafts: the reading room's only ambient motion ---------- */
+.skylight {
+  position: absolute;
+  inset: -20% -10%;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    115deg,
+    rgba(255, 250, 235, 0) 0 120px,
+    rgba(255, 248, 225, 0.45) 120px 200px,
+    rgba(255, 250, 235, 0) 200px 360px
+  );
+  mix-blend-mode: soft-light;
+  animation: skylight-drift var(--skylight-ms, 18s) linear infinite;
+}
+@keyframes skylight-drift {
+  to {
+    transform: translateX(var(--skylight-drift, 360px));
+  }
+}
+
+/* ---------- The mark: build once per session ---------- */
+.kosha-mark .km-spine {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.kosha-mark .km-upper {
+  transform-box: view-box;
+  transform-origin: 47px 61px;
+}
+.kosha-mark .km-ribbon {
+  transform-box: fill-box;
+  transform-origin: 0 0;
+}
+.kosha-mark[data-build="play"] .km-spine {
+  animation: km-spine var(--mark-spine-ms) var(--ease-arrive) both;
+}
+.kosha-mark[data-build="play"] .km-upper {
+  animation: km-upper var(--mark-cover-ms) var(--ease-stamp)
+    var(--mark-cover-delay) both;
+}
+.kosha-mark[data-build="play"] .km-pages {
+  animation: km-pages var(--mark-pages-ms) ease var(--mark-pages-delay) both;
+}
+.kosha-mark[data-build="play"] .km-ribbon {
+  animation: km-ribbon var(--mark-ribbon-ms) var(--ease-stamp)
+    var(--mark-ribbon-delay) both;
+}
+@keyframes km-spine {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+@keyframes km-upper {
+  from {
+    transform: rotate(var(--mark-cover-from));
+  }
+}
+@keyframes km-pages {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes km-ribbon {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* ---------- Scroll ribbon: page progress, hanging from the top right ---------- */
+.scroll-ribbon {
+  position: fixed;
+  right: clamp(10px, 2.4vw, 34px);
+  top: 0;
+  width: 16px;
+  height: 0;
+  z-index: 55;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    #c97f12,
+    #f2a33a 40%,
+    #f7c46e 55%,
+    #d98c19
+  );
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+}
+.scroll-ribbon::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 10px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 30%, 0 100%);
+}
+
+/* ---------- Reduced motion: final states only ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+  .skylight {
+    animation: none !important;
+  }
+}

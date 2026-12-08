@@ -25,6 +25,9 @@ Reduced motion: every motion resolves to its final state; typing and streaming s
 - **Skylight shafts** `.shaft`: `repeating-linear-gradient(115deg, rgba(255,250,235,0) 0 120px, rgba(255,248,225,.45) 120px 200px, rgba(255,250,235,0) 200px 360px)`, `mix-blend-mode: soft-light`, `animation: translateX(360px) 18s linear infinite`.
 - **Ruled paper** `.ruled` with `--L` line pitch and `--rc` rule colour: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--L) - 1px), var(--rc) calc(var(--L) - 1px), var(--rc) var(--L))`, `background-position: 0 var(--ry)`. Margin rule `rgba(142,47,42,.45)`; catalogue head line `rgba(142,47,42,.65)`.
 - **Ruled alignment** (`alignRules`): measure the baseline of the element marked `data-first` (insert a zero-size inline probe, read its top relative to the slip, divide by the current scale), then `--ry = ((baseline + 3 − (L − 1)) mod L + L) mod L`. `.hdr` lines are placed at `baseline − 1 + L × data-off`. Re-run on resize (debounced 200 ms) and after fonts load.
+  **⚠ Fixed against the artifact** (verified in step 1: every baseline is now exactly 3px above its rule):
+  1. If `[data-first]` is a flex or grid row, the probe would become a flex item and measure the wrong spot, so it is inserted into the first descendant that lays out inline text.
+  2. A stamp on ruled paper gets `margin-block: -4.5px`, cancelling its padding and border in the line box. Otherwise each stamped row grows to 27px on a 24px grid and every later line drifts.
 - **Stamp** `.stampk`: IBM Plex Mono 700 14px, colour and 2.5px border `#8E2F2A`, radius 6px, padding 2px 8px, `rotate(-6deg)`, `mix-blend-mode: multiply`, opacity .9.
 - **AI mark** `.ai`: mono 600 12px, teal-2 text, 1px dashed border `rgba(29,92,88,.6)`, pill, background `rgba(29,92,88,.06)`.
 - **Check tag** `.chk`: 1.5px dotted `#B7781B` underline, then a `check` chip (mono 600 10px, `#7a4d0f` on `#f6dfb4`, radius 4px).
