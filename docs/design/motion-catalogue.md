@@ -57,6 +57,21 @@ Reduced motion: every motion resolves to its final state; typing and streaming s
 - Persona button: smooth-scroll to `sectionTop + (sectionH − innerH) × .92` (instant under reduced motion).
 - **Enter** (the spec's "cover lifts 2°"): `translateY(0 → −10px → 0)` and `rotate(0 → −1.5deg → 0)` over 1400 ms ease-in-out, delay 300 ms. **⚠ spec wins**: use −2°.
 
+**⚠ Changed from the artifact in step 3:**
+- **Phone mode.** Below a spread scale of 0.62, the book shows one page at a time: scale = `min(innerWidth·.94/500, (stageH−80)/640)`. A camera pans to the left page:
+  - 1.1–1.3: eased pan to the endpaper
+  - 1.3–1.45: hold on the endpaper
+  - 1.45–1.6: eased pan back
+  - spread shift is `−250 + 500·cam`
+  - captions run cover → plate → endpaper → plate → first page.
+- **Stage overflow is `clip`, not `hidden`.** A hidden box can still be scrolled, and focusing a persona button slid the whole book off-centre.
+- **Redraw on every `scroll` and `scrollend`, directly, with no deferred rAF.** A deferred rAF can be paused in a background tab, and the old pending flag then swallowed every later scroll.
+- **Programmatic jumps redraw afterwards.** Persona buttons and keyboard focus call the redraw themselves after scrolling.
+- **Keyboard focus on a persona button scrolls to the plate.** Desktop goes to raw 1.35, phone to 1.62. This happens only on `:focus-visible`; window refocus re-fires `focus` and must not move the book.
+- **Choosing a persona moves focus to the first page.** It's a labelled `<section tabindex=-1>`.
+- **Personas.** Ravi gets his own first page, and the first contents entry follows the persona.
+- **The ribbon swings once** (spec), and the first page carries a "demo shelf" / "demo desk" mark.
+
 ## Marbling (Canvas 2D, closed form)
 Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod 2147483647`).
 - `drop(x, y, r)`: every existing point `p` moves to `c + (p − c)·√(1 + r²/|p − c|²)`. The new drop is a circle of n points (160 when interactive, 48 in `classic`).
@@ -72,6 +87,9 @@ Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod
 - Rendering is dirty-flag based, from a single rAF loop, with DPR capped at 2.
 - Endpaper palette: `#123F3D #F3EBDD #8E2F2A #B8913A #2C4A7A #EADFCB #1D5C58 #C9A779` on `#EADFCB`.
 - Each member's endpaper is seeded from a stable hash of their member ID, computed on the client and never sent anywhere.
+- **⚠ Changed from the artifact in step 3:**
+  - The artifact's `classic()` set a seed but never used it, so every endpaper was identical. `classic(seed, vary)` now rotates the palette from the seed only when `vary` is set, which is the case for members' cards. The landing page keeps the artifact's look.
+  - The pattern took about 130 ms in one block, roughly 4× that on a phone. It is now a generator, `classicSteps`, run in `requestIdleCallback` slices; the longest step is about 11 ms. The build starts when the canvas first comes into view.
 
 ## BookSpine
 - Width `30 + min(26, title.length × .9)` px. Height comes from the page count when known (the demo used 205–265px, seeded).

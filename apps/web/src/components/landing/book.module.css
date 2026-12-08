@@ -1,0 +1,448 @@
+/* The closed book (DESIGN.md §4 Landing). Geometry: a 1000 × 640 spread,
+   scaled to fit; leaves turn around the spine at x = 500. Values from
+   docs/design/motion-catalogue.md "Landing: cover opens". */
+
+.section {
+  position: relative;
+}
+
+.stage {
+  position: sticky;
+  top: var(--header-h);
+  height: calc(100vh - var(--header-h));
+  height: calc(100svh - var(--header-h));
+  /* clip, not hidden: a hidden box can still be scrolled by focus, which
+     slid the whole book off-centre when a persona button took focus. */
+  overflow: clip;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(70% 60% at 50% 30%, #fbf5ea, var(--room-bg) 70%);
+}
+
+.wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1000px;
+  height: 640px;
+  margin: -320px 0 0 -500px;
+  perspective: 2600px;
+  transform-origin: 50% 50%;
+}
+
+.lift {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.spread {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.rightPage {
+  position: absolute;
+  left: 500px;
+  top: 0;
+  width: 500px;
+  height: 640px;
+  overflow: hidden;
+  border-radius: 0 6px 6px 0;
+  background: #fbf7ee;
+  box-shadow:
+    0 30px 60px -30px rgba(60, 40, 10, 0.5),
+    inset 18px 0 30px -18px rgba(0, 0, 0, 0.18);
+  color: #1c1a17;
+}
+
+.leaf {
+  position: absolute;
+  left: 500px;
+  top: 0;
+  width: 500px;
+  height: 640px;
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 0 6px 6px 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.back {
+  transform: rotateY(180deg);
+  border-radius: 6px 0 0 6px;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* ---------- Cover ---------- */
+.cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 54px 50px;
+  text-align: center;
+  box-shadow: 0 30px 60px -24px rgba(20, 30, 28, 0.6);
+}
+.frame {
+  position: absolute;
+  inset: 22px;
+  border: 1.5px solid rgba(231, 207, 138, 0.55);
+  border-radius: 4px;
+}
+.frame::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid rgba(231, 207, 138, 0.3);
+  border-radius: 2px;
+}
+.coverTitle {
+  margin-top: 12px;
+  font: 400 84px / 1 var(--font-display);
+}
+.coverHindi {
+  margin-top: 6px;
+  padding: 0.1em 0;
+  font: 400 30px / 1.4 var(--font-deva);
+}
+.coverSub {
+  margin-top: 22px;
+  font: 500 14px var(--font-mono);
+  letter-spacing: 0.06em;
+}
+
+/* ---------- Endpaper ---------- */
+.endpaper canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tip {
+  position: absolute;
+  left: 18px;
+  bottom: 14px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: rgba(28, 26, 23, 0.55);
+  color: #fff;
+  font: 500 12px var(--font-mono);
+  pointer-events: none;
+}
+
+/* ---------- Flyleaf: ex libris plate ---------- */
+.flyleaf {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 46px 48px;
+  background: #fbf7ee;
+}
+.plate {
+  position: relative;
+  width: 100%;
+  padding: 40px 34px 34px;
+  border: 1.5px solid var(--cloth-teal);
+  outline: 1px solid var(--cloth-teal);
+  outline-offset: -7px;
+  background: radial-gradient(#fffdf6, #f6efe0);
+  text-align: center;
+}
+.exLibris {
+  font: italic 400 26px var(--font-voice);
+  color: var(--cloth-teal);
+}
+.plateName {
+  font: 400 46px / 1 var(--font-display);
+  color: #1c1a17;
+}
+.plateName small {
+  display: block;
+  margin-top: 6px;
+  font: 400 22px / 1.4 var(--font-deva);
+  color: #5c554b;
+}
+.motto {
+  max-width: 30ch;
+  margin: 18px auto 22px;
+  font: italic 17px / 1.5 var(--font-voice);
+  color: #5c554b;
+}
+.personas {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.persona {
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid rgba(28, 26, 23, 0.25);
+  border-radius: 8px;
+  background: #fbf7ee;
+  color: #1c1a17;
+  font: 600 15px var(--font-sans);
+  cursor: pointer;
+}
+.personaPrimary {
+  border-color: var(--cloth-teal);
+  background: var(--cloth-teal);
+  color: #f3ebdd;
+}
+.hint {
+  margin-top: 14px;
+  font: 12px var(--font-mono);
+  color: #5c554b;
+}
+
+/* ---------- Contents (back of the flyleaf) ---------- */
+.contents {
+  padding: 56px 52px;
+  background: #fbf7ee;
+  color: #1c1a17;
+}
+.contents h3 {
+  margin: 0;
+  font: 400 40px var(--font-display);
+  color: #1c1a17;
+}
+.contentsHindi {
+  font: 400 20px / 1.5 var(--font-deva);
+  color: #5c554b;
+}
+.toc {
+  margin: 30px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tocItem {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1c1a17;
+  font: 400 21px / 2.1 var(--font-voice);
+  text-align: left;
+}
+button.tocItem {
+  cursor: pointer;
+}
+.tocItem i {
+  flex: 1;
+  border-bottom: 2px dotted rgba(28, 26, 23, 0.35);
+  transform: translateY(-6px);
+}
+.tocItem b {
+  font: 600 15px var(--font-mono);
+  color: #5c554b;
+}
+
+/* ---------- First page ---------- */
+.first {
+  position: relative;
+  height: 100%;
+  padding: 40px;
+}
+.greeting {
+  margin: 0;
+  font: 400 46px / 1.02 var(--font-display);
+  color: #1c1a17;
+}
+.sub {
+  margin: 8px 0 20px;
+  font: 15px var(--font-sans);
+  color: #5c554b;
+}
+.ready {
+  position: relative;
+  display: flex;
+  gap: 18px;
+  padding: 18px;
+  overflow: hidden;
+  border-radius: 12px;
+  color: #f3ebdd;
+}
+.readyKicker {
+  font: 600 13px var(--font-mono);
+  color: var(--marigold);
+}
+.readyTitle {
+  margin: 2px 0;
+  font: 400 26px var(--font-display);
+}
+.readyMeta {
+  font: 14px var(--font-sans);
+  opacity: 0.85;
+}
+.miniCover {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  width: 64px;
+  height: 92px;
+  padding: 7px 6px 6px 10px;
+  border-radius: 2px 5px 5px 2px;
+  box-shadow:
+    inset 6px 0 0 rgba(0, 0, 0, 0.22),
+    0 8px 14px -8px rgba(0, 0, 0, 0.6);
+  color: #f6ecd5;
+  font: 600 10px / 1.2 var(--font-sans);
+}
+
+/* The ready hold's marigold ribbon (MOTION.ribbonDrop): drops, swings once, settles. */
+.ribbon {
+  position: absolute;
+  top: -4px;
+  right: 26px;
+  width: 18px;
+  height: 0;
+  transform-origin: 50% 0;
+  background: linear-gradient(
+    90deg,
+    #c97f12,
+    #f2a33a 45%,
+    #f8c873 55%,
+    #d98c19
+  );
+}
+.ribbon::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -9px;
+  height: 9px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 30%, 0 100%);
+}
+.ready[data-ribbon] .ribbon {
+  animation:
+    ribbon-drop var(--ribbon-drop-ms) var(--ease-stamp) forwards,
+    ribbon-swing var(--ribbon-swing-ms) ease-in-out var(--ribbon-drop-ms) 1;
+}
+@keyframes ribbon-drop {
+  to {
+    height: var(--ribbon-drop-h);
+  }
+}
+@keyframes ribbon-swing {
+  50% {
+    transform: rotate(var(--ribbon-swing-deg));
+  }
+}
+
+.slips {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+.because {
+  margin-top: 18px;
+  font: 400 22px var(--font-display);
+  color: #1c1a17;
+}
+.spines {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  height: 120px;
+  margin-top: 10px;
+}
+.miniSpine {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 34px;
+  padding: 8px 0 6px;
+  border-radius: 2px 2px 1px 1px;
+  box-shadow: inset 3px 0 4px -1px rgba(0, 0, 0, 0.35);
+}
+.miniSpine i {
+  width: 100%;
+  height: 2px;
+  background: #d9b45c;
+  opacity: 0.8;
+}
+.miniSpine span {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 6px 0;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  font: 400 11px var(--font-display);
+  color: #f3e6c4;
+}
+.demoMark {
+  position: absolute;
+  right: 16px;
+  bottom: 10px;
+  font: 11px var(--font-mono);
+  color: #8a8170;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.kpi {
+  padding: 10px;
+  border-radius: 8px;
+  background: #f1e6d0;
+}
+.kpi span {
+  display: block;
+  font: 12px var(--font-sans);
+  color: #5c554b;
+}
+.kpi b {
+  font: 600 24px var(--font-mono);
+  color: #1c1a17;
+}
+.buyRow {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(28, 26, 23, 0.1);
+  font: 14px var(--font-sans);
+}
+.buyRow span:last-child {
+  font: 12px var(--font-mono);
+  color: #5c554b;
+}
+
+/* ---------- Caption ---------- */
+.caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  margin: 0 auto;
+  padding: 0 16px;
+  text-align: center;
+  font: 500 14px var(--font-mono);
+  color: #5c554b;
+}
+.caption b {
+  color: #1c1a17;
+  font-weight: 600;
+}
