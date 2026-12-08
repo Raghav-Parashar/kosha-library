@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import type { CSSProperties, ReactNode } from "react";
+import { AvailabilityLabel } from "@/components/books/AvailabilityLabel";
 import { KoshaLockup, KoshaMark } from "@/components/brand/KoshaMark";
 import { ROOMS } from "@/design/rooms";
+import { AskDemo, DateSlipDemo, ShelfDemo } from "./components-demo";
 import { MarkStage, RuledSlip } from "./parts";
 
 export const metadata: Metadata = {
@@ -76,7 +78,16 @@ export default function LabPage() {
         <div className="mx-auto flex max-w-[1320px] items-center gap-4 px-[max(5vw,16px)] py-2">
           <KoshaLockup markSize={34} sub="Lab" />
           <nav className="ml-auto hidden gap-1 text-[14px] sm:flex">
-            {["tokens", "type", "mark", "textures", "rooms"].map((s) => (
+            {[
+              "tokens",
+              "type",
+              "mark",
+              "textures",
+              "shelf",
+              "slips",
+              "ask",
+              "rooms",
+            ].map((s) => (
               <a
                 key={s}
                 href={`#${s}`}
@@ -341,6 +352,63 @@ export default function LabPage() {
               AI mark, stamp and status: never colour alone
             </figcaption>
           </figure>
+        </div>
+      </Section>
+
+      <Section
+        id="shelf"
+        label="the shelf"
+        hindi="अलमारी"
+        title="Books are objects, not posters"
+      >
+        <p className="mb-6 max-w-[66ch]">
+          Every result is a spine: bookcloth colour, gilt bands, a call-number
+          label and a status dot, named in words when you pull the book forward.
+          Hover or tab to a book; scroll the page fast and the row leans like
+          books on a moving trolley.
+        </p>
+        <ShelfDemo />
+        <div className="mt-6 flex flex-wrap gap-2.5">
+          <AvailabilityLabel availability="on-shelf">
+            2 on shelf · J-PB
+          </AvailabilityLabel>
+          <AvailabilityLabel availability="waitlist">
+            3 waiting · ~9 days
+          </AvailabilityLabel>
+          <AvailabilityLabel availability="overdue">
+            overdue · due 10 Dec
+          </AvailabilityLabel>
+          <AvailabilityLabel availability="not-held">
+            not held · suggest a purchase
+          </AvailabilityLabel>
+        </div>
+      </Section>
+
+      <Section
+        id="slips"
+        label="date slips"
+        hindi="पर्ची"
+        title="Every stamp lands on a line"
+      >
+        <p className="mb-6 max-w-[66ch]">
+          Each loan carries a date-due slip. Renewing stamps a new date under
+          the last one; the ruled grid follows the text at any size.
+        </p>
+        <DateSlipDemo />
+      </Section>
+
+      <Section
+        id="ask"
+        label="ask kosha"
+        hindi="पूछिए"
+        title="The AI proposes, you stamp"
+      >
+        <p className="mb-6 max-w-[66ch]">
+          The librarian answers from the catalogue only, always marked as AI.
+          Anything it suggests arrives as a hold slip that only you can stamp.
+        </p>
+        <div className="max-w-[620px]">
+          <AskDemo />
         </div>
       </Section>
 

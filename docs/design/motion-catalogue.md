@@ -87,6 +87,13 @@ Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod
   - Book i: `ang_i += (target·(1 + .04i) − ang_i) × (.1 − .004i)`, applied as `rotate(ang_i)` around the bottom centre.
   - Target is 0 under reduced motion.
 - Semantics: `role=button`, `tabindex=0`, `aria-label` set to "title by author, status"; Enter or Space opens the book.
+- **⚠ Changed from the artifact in step 2:**
+  - **Status in words.** The spine label shows only a dot, so the shelf shows a shared tag above the row naming the pulled (hover/focus) book and its status. The tag is clamped inside the shelf, because a tag inside the horizontally scrolling row gets clipped.
+  - **Long titles.** They step down in size (13.5px over 16 characters, 12px over 22) and end in an ellipsis. Without `min-height: 0`, the title used to push into the author's surname.
+  - **Not held.** The dot is grey, not madder, because madder means overdue (DESIGN.md §2).
+  - **The librarian's voice** is Caslon Text *italic*, as in DESIGN.md §2; the artifact used upright.
+  - **Live region.** The librarian's message stays `aria-busy` while streaming, so screen readers announce the finished answer once instead of every word.
+- **Scroll ribbon on phones (≤640px):** 8px wide at `right: 3px`, so it hangs in the page margin; at 16px it covered the right edge of the text.
 
 ## Spine → cover (book page)
 - Overlay: background `rgba(28,26,23,0 → .55)` over 0.4s. The panel goes from opacity 0 and `translateY(30px)` to rest, with opacity over 0.35s and the transform over 0.45s, both `arrive`.

@@ -384,6 +384,194 @@ html.no-grain body::before {
   background: inherit;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 30%, 0 100%);
 }
+/* On phones the ribbon hangs in the page margin, clear of the text. */
+@media (max-width: 640px) {
+  .scroll-ribbon {
+    right: 3px;
+    width: 8px;
+  }
+  .scroll-ribbon::after {
+    bottom: -6px;
+    height: 6px;
+  }
+}
+
+/* ---------- BookSpine and Shelf (motion: MOTION.spine, MOTION.lean) ---------- */
+.shelf-case {
+  position: relative;
+  perspective: 1400px;
+  perspective-origin: 50% 30%;
+}
+.shelf-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 84px 10px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.shelf-row::-webkit-scrollbar {
+  display: none;
+}
+.shelf-plank {
+  height: 26px;
+  border-radius: 2px;
+  background: linear-gradient(#8a6340, #5d3f24);
+  box-shadow: 0 14px 24px -10px rgba(0, 0, 0, 0.5);
+}
+.spine-lean {
+  position: relative;
+  flex: none;
+  transform-origin: 50% 100%;
+}
+.spine {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  transform-origin: 50% 100%;
+  transition: transform var(--spine-tilt-ms) var(--ease-arrive);
+}
+.spine:hover,
+.spine:focus-visible {
+  transform: translateY(-18px) rotateX(-8deg) translateZ(30px);
+}
+.spine:focus-visible {
+  outline-offset: 4px;
+}
+.spine-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 0 10px;
+  border-radius: 3px 3px 1px 1px;
+  box-shadow:
+    inset 4px 0 6px -2px rgba(0, 0, 0, 0.35),
+    inset -3px 0 4px -2px rgba(255, 255, 255, 0.15);
+}
+.spine-band {
+  width: 100%;
+  height: 3px;
+  margin: 3px 0;
+  opacity: 0.85;
+  background: linear-gradient(90deg, #7d5d1f, #e7cf8a, #8a6a24);
+}
+.spine-title {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 8px 0;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  font: 400 15px / 1 var(--font-display);
+}
+.spine-author {
+  margin-bottom: 6px;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  font: 500 10px var(--font-sans);
+  opacity: 0.8;
+}
+.spine-label {
+  position: relative;
+  width: calc(100% - 8px);
+  padding: 3px 0;
+  border-radius: 2px;
+  background: #fbf6e6;
+  color: #1c1a17;
+  text-align: center;
+  font: 600 8.5px / 1.25 var(--font-mono);
+}
+.spine-label > i {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+/* The tag names the pulled book and its status in words (positioned by Shelf). */
+.shelf-tag {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 1px solid rgba(28, 26, 23, 0.12);
+  border-radius: 6px;
+  background: #fbf7ee;
+  box-shadow: 0 10px 20px -12px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition:
+    opacity var(--dur-micro) ease,
+    transform var(--spine-tilt-ms) var(--ease-arrive);
+}
+.shelf-tag[data-on] {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- ProposedAction: the hold slip (MOTION.holdSlip) ---------- */
+.hold-slip {
+  position: relative;
+  margin-top: 16px;
+  padding: 16px 18px 16px 22px;
+  overflow: hidden;
+  border: 1px solid rgba(28, 26, 23, 0.2);
+  border-radius: 4px;
+  background: #fffdf6;
+  transform-origin: 50% 0;
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 400ms ease,
+    transform 500ms var(--ease-arrive);
+}
+.hold-slip[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+/* Perforated stub. */
+.hold-slip::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  border-right: 1px dashed rgba(28, 26, 23, 0.25);
+  background:
+    radial-gradient(circle at 0 8px, transparent 4px, #fffdf6 4.5px) 0 0 / 8px
+    16px;
+}
+.hold-slip-stamp {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  font-size: 16px;
+  opacity: 0;
+}
+.hold-slip-stamp[data-on] {
+  opacity: 0.9;
+}
+
+/* ---------- LibrarianMessage ---------- */
+.librarian {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--sheet);
+  padding: 22px 24px;
+}
 
 /* ---------- Reduced motion: final states only ---------- */
 @media (prefers-reduced-motion: reduce) {
