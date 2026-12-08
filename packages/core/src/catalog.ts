@@ -1,0 +1,387 @@
+// Catalogue reads and keyword + trigram search over the library's editions. Open to anyone (an OPAC).
+import { copy, edition, hold, rowsOf, searchLog } from "@kosha/db";
+import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { type Db, loadLibrary } from "./context";
+import { localDate } from "./dates";
+import { DomainError } from "./errors";
+import { expireReadyHolds, waitForEdition } from "./holds";
+import {
+  clampLimit,
+  decodeCursor,
+  encodeCursor,
+  type Page,
+  type PageRequest,
+  toPage,
+  UUID,
+} from "./pagination";
+import type { WaitEstimate } from "./rules";
+
+export interface Availability {
+  copies: number;
+  available: number;
+  onLoan: number;
+  onHoldShelf: number;
+  holdsWaiting: number;
+}
+
+export interface EditionSummary {
+  id: string;
+  workId: string;
+  title: string;
+  subtitle: string | null;
+  authors: string[];
+  authorLine: string;
+  year: number | null;
+  publisher: string | null;
+  language: string;
+  isbn13: string | null;
+  callNumber: string | null;
+  coverId: number | null;
+  availability: Availability;
+}
+
+export interface SearchHit extends EditionSummary {
+  score: number;
+}
+
+export const MAX_QUERY_LENGTH = 200;
+
+/** Lower-cased, whitespace-collapsed, capped. Used for matching and for the anonymised log. */
+export function normaliseQuery(q: string): string {
+  return q
+    .normalize("NFKC")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .slice(0, MAX_QUERY_LENGTH);
+}
+
+function callNumber(e: {
+  callNumberClass: string | null;
+  callNumberCutter: string | null;
+}): string | null {
+  return (
+    [e.callNumberClass, e.callNumberCutter].filter(Boolean).join(" ") || null
+  );
+}
+
+export async function availabilityFor(
+  db: Db,
+  editionIds: string[],
+): Promise<Map<string, Availability>> {
+  const out = new Map<string, Availability>();
+  for (const id of editionIds)
+    out.set(id, {
+      copies: 0,
+      available: 0,
+      onLoan: 0,
+      onHoldShelf: 0,
+      holdsWaiting: 0,
+    });
+  if (editionIds.length === 0) return out;
+  const copies = await db
+    .select({
+      editionId: copy.editionId,
+      copies: sql<number>`count(*) filter (where ${copy.status} not in ('lost', 'damaged', 'withdrawn'))`,
+      available: sql<number>`count(*) filter (where ${copy.status} = 'available')`,
+      onLoan: sql<number>`count(*) filter (where ${copy.status} = 'on_loan')`,
+      onHoldShelf: sql<number>`count(*) filter (where ${copy.status} = 'on_hold_shelf')`,
+    })
+    .from(copy)
+    .where(inArray(copy.editionId, editionIds))
+    .groupBy(copy.editionId);
+  for (const c of copies) {
+    const a = out.get(c.editionId);
+    if (a)
+      Object.assign(a, {
+        copies: Number(c.copies),
+        available: Number(c.available),
+        onLoan: Number(c.onLoan),
+        onHoldShelf: Number(c.onHoldShelf),
+      });
+  }
+  const holds = await db
+    .select({ editionId: hold.editionId, n: sql<number>`count(*)` })
+    .from(hold)
+    .where(and(inArray(hold.editionId, editionIds), eq(hold.status, "waiting")))
+    .groupBy(hold.editionId);
+  for (const h of holds) {
+    const a = out.get(h.editionId);
+    if (a) a.holdsWaiting = Number(h.n);
+  }
+  return out;
+}
+
+async function summaries(
+  db: Db,
+  rows: (typeof edition.$inferSelect)[],
+): Promise<EditionSummary[]> {
+  const avail = await availabilityFor(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map((e) => ({
+    id: e.id,
+    workId: e.workId,
+    title: e.title,
+    subtitle: e.subtitle,
+    authors: e.authors,
+    authorLine: e.authorLine,
+    year: e.year,
+    publisher: e.publisher,
+    language: e.language,
+    isbn13: e.isbn13,
+    callNumber: callNumber(e),
+    coverId: e.coverId,
+    availability: avail.get(e.id) ?? {
+      copies: 0,
+      available: 0,
+      onLoan: 0,
+      onHoldShelf: 0,
+      holdsWaiting: 0,
+    },
+  }));
+}
+
+export interface SearchInput extends PageRequest {
+  libraryId: string;
+  q: string;
+  /** Write the anonymised search log (first page only). */
+  log?: boolean | undefined;
+  now?: Date | undefined;
+}
+
+/**
+ * Keyword (weighted full-text) plus trigram search over this library's editions. All user text is
+ * bound as parameters. Semantic search and rank fusion with the discovery index come later.
+ */
+export async function searchCatalog(
+  db: Db,
+  input: SearchInput,
+): Promise<Page<SearchHit> & { total: number }> {
+  const q = normaliseQuery(input.q);
+  if (!q)
+    throw new DomainError(
+      "validation_failed",
+      "Search for at least one character",
+    );
+  const limit = clampLimit(input.limit);
+  const cursor = decodeCursor(input.cursor, ["o"] as const);
+  const offset = cursor ? Math.max(0, Math.trunc(Number(cursor.o)) || 0) : 0;
+
+  const result = await db.execute(sql`
+    with q as (select websearch_to_tsquery('english', ${q}) as en, plainto_tsquery('simple', ${q}) as simple)
+    select e.id,
+           ts_rank_cd(e.search, q.en) + ts_rank_cd(e.search, q.simple) as keyword,
+           greatest(similarity(e.title, ${q}), word_similarity(${q}, e.title), word_similarity(${q}, e.author_line)) as fuzzy,
+           count(*) over () as total
+    from edition e, q
+    where e.library_id = ${input.libraryId}
+      and (e.search @@ q.en or e.search @@ q.simple or e.title % ${q} or ${q} <% e.title or ${q} <% e.author_line)
+    order by (ts_rank_cd(e.search, q.en) + ts_rank_cd(e.search, q.simple)) * 2
+             + greatest(similarity(e.title, ${q}), word_similarity(${q}, e.title), word_similarity(${q}, e.author_line)) desc,
+             e.title asc, e.id asc
+    limit ${limit + 1} offset ${offset}
+  `);
+  const hits = rowsOf<{
+    id: string;
+    keyword: number;
+    fuzzy: number;
+    total: string | number;
+  }>(result);
+  const total = Number(hits[0]?.total ?? 0);
+
+  if (input.log !== false && offset === 0) {
+    const lib = await loadLibrary(db, input.libraryId);
+    await db.insert(searchLog).values({
+      libraryId: input.libraryId,
+      query: q,
+      resultCount: total,
+      day: localDate(input.now ?? new Date(), lib.timezone),
+    });
+  }
+
+  const page = hits.slice(0, limit);
+  const ids = page.map((h) => h.id);
+  const rows = ids.length
+    ? await db.select().from(edition).where(inArray(edition.id, ids))
+    : [];
+  const byId = new Map((await summaries(db, rows)).map((s) => [s.id, s]));
+  const items = page.flatMap((h) => {
+    const s = byId.get(h.id);
+    return s ? [{ ...s, score: Number(h.keyword) * 2 + Number(h.fuzzy) }] : [];
+  });
+  return {
+    items,
+    total,
+    nextCursor:
+      hits.length > limit ? encodeCursor({ o: offset + limit }) : null,
+  };
+}
+
+export async function getEdition(
+  db: Db,
+  libraryId: string,
+  editionId: string,
+): Promise<EditionSummary> {
+  if (!UUID.test(editionId)) throw new DomainError("not_found");
+  const rows = await db
+    .select()
+    .from(edition)
+    .where(and(eq(edition.id, editionId), eq(edition.libraryId, libraryId)));
+  const [s] = await summaries(db, rows);
+  if (!s) throw new DomainError("not_found");
+  return s;
+}
+
+export interface ListEditionsInput extends PageRequest {
+  libraryId: string;
+  workId?: string | undefined;
+}
+
+export async function listEditions(
+  db: Db,
+  input: ListEditionsInput,
+): Promise<Page<EditionSummary>> {
+  const limit = clampLimit(input.limit);
+  const cursor = decodeCursor(input.cursor, ["title", "id"] as const);
+  const filters = [eq(edition.libraryId, input.libraryId)];
+  if (input.workId) filters.push(eq(edition.workId, input.workId));
+  if (cursor) {
+    const title = String(cursor.title);
+    const id = String(cursor.id);
+    if (!UUID.test(id))
+      throw new DomainError("validation_failed", "Invalid cursor");
+    filters.push(
+      or(
+        gt(edition.title, title),
+        and(eq(edition.title, title), gt(edition.id, id)),
+      ) as ReturnType<typeof eq>,
+    );
+  }
+  const rows = await db
+    .select()
+    .from(edition)
+    .where(and(...filters))
+    .orderBy(asc(edition.title), asc(edition.id))
+    .limit(limit + 1);
+  const page = toPage(rows, limit, (e) => ({ title: e.title, id: e.id }));
+  return {
+    items: await summaries(db, page.items),
+    nextCursor: page.nextCursor,
+  };
+}
+
+export interface WorkView {
+  workId: string;
+  title: string;
+  authorLine: string;
+  editions: EditionSummary[];
+  availability: Availability;
+  /** What a new hold would wait, as an estimate. Null when a copy is on the shelf. */
+  waitForNewHold: (WaitEstimate & { isDemo: boolean }) | null;
+}
+
+/** A work as this library holds it: its editions, combined availability and the wait for a new hold. */
+export async function getWork(
+  db: Db,
+  input: { libraryId: string; workId: string; now?: Date },
+): Promise<WorkView> {
+  const now = input.now ?? new Date();
+  const rows = await db
+    .select()
+    .from(edition)
+    .where(
+      and(
+        eq(edition.libraryId, input.libraryId),
+        eq(edition.workId, input.workId),
+      ),
+    )
+    .orderBy(asc(edition.year), asc(edition.id));
+  if (rows.length === 0) throw new DomainError("not_found");
+  await expireReadyHolds(db, {
+    libraryId: input.libraryId,
+    now,
+    editionIds: rows.map((r) => r.id),
+  });
+  const editions = await summaries(db, rows);
+  const availability = editions.reduce<Availability>(
+    (a, e) => ({
+      copies: a.copies + e.availability.copies,
+      available: a.available + e.availability.available,
+      onLoan: a.onLoan + e.availability.onLoan,
+      onHoldShelf: a.onHoldShelf + e.availability.onHoldShelf,
+      holdsWaiting: a.holdsWaiting + e.availability.holdsWaiting,
+    }),
+    { copies: 0, available: 0, onLoan: 0, onHoldShelf: 0, holdsWaiting: 0 },
+  );
+  const first = editions[0] as EditionSummary;
+  let waitForNewHold: WorkView["waitForNewHold"] = null;
+  if (availability.available === 0) {
+    // Estimate against the edition with the most copies.
+    const target =
+      [...editions].sort(
+        (a, b) => b.availability.copies - a.availability.copies,
+      )[0] ?? first;
+    const lib = await loadLibrary(db, input.libraryId);
+    waitForNewHold = await waitForEdition(
+      db,
+      lib,
+      target.id,
+      target.availability.holdsWaiting + 1,
+      now,
+    );
+  }
+  return {
+    workId: input.workId,
+    title: first.title,
+    authorLine: first.authorLine,
+    editions,
+    availability,
+    waitForNewHold,
+  };
+}
+
+export interface CopyView {
+  id: string;
+  editionId: string;
+  accessionNo: string;
+  barcode: string;
+  shelf: string;
+  status: (typeof copy.$inferSelect)["status"];
+}
+
+export interface ListCopiesInput extends PageRequest {
+  libraryId: string;
+  editionId?: string | undefined;
+  barcode?: string | undefined;
+}
+
+export async function listCopies(
+  db: Db,
+  input: ListCopiesInput,
+): Promise<Page<CopyView>> {
+  const limit = clampLimit(input.limit);
+  const cursor = decodeCursor(input.cursor, ["a"] as const);
+  const filters = [eq(copy.libraryId, input.libraryId)];
+  if (input.editionId) {
+    if (!UUID.test(input.editionId)) return { items: [], nextCursor: null };
+    filters.push(eq(copy.editionId, input.editionId));
+  }
+  if (input.barcode) filters.push(eq(copy.barcode, input.barcode));
+  if (cursor) filters.push(gt(copy.accessionNo, String(cursor.a)));
+  const rows = await db
+    .select({
+      id: copy.id,
+      editionId: copy.editionId,
+      accessionNo: copy.accessionNo,
+      barcode: copy.barcode,
+      shelf: copy.shelf,
+      status: copy.status,
+    })
+    .from(copy)
+    .where(and(...filters))
+    .orderBy(asc(copy.accessionNo))
+    .limit(limit + 1);
+  return toPage(rows, limit, (c) => ({ a: c.accessionNo }));
+}
