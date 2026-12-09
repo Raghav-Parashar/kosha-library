@@ -161,7 +161,7 @@ async function loanView(
 export interface CheckoutInput {
   copyId?: string | undefined;
   barcode?: string | undefined;
-  /** Staff only: lend to another member. Members always borrow for themselves. */
+  /** The borrower, chosen by staff at the desk. Defaults to the acting staff member. */
   memberId?: string | undefined;
   /** Required. A retry with the same key returns the same loan instead of a second one. */
   idempotencyKey: string;
@@ -171,12 +171,14 @@ export interface CheckoutInput {
 /**
  * Checkout (spec §5): lock the member and the copy, expire a stale hold on the copy, check the policy
  * (loan limit, open fines, someone else's ready hold), then lend with a due date that skips closed days.
+ * Staff only: lending is a desk action (DESIGN.md: Circulation desk, Desk checkout). Members place holds.
  */
 export async function checkout(
   db: Db,
   actor: Actor,
   input: CheckoutInput,
 ): Promise<LoanView> {
+  requireStaff(actor);
   const borrowerId = subjectMemberId(actor, input.memberId);
   const now = input.now ?? new Date();
   const key = input.idempotencyKey.trim();
@@ -334,12 +336,14 @@ async function lockActiveLoan(tx: Db, actor: Actor, loanId: string) {
 /**
  * Return (spec §5): close the loan, charge any fine with a snapshot of the rule, then hand the copy to
  * the oldest waiting hold (ready until the hold-shelf period ends) or put it back on the shelf.
+ * Staff only: a return is recorded when the book is in hand at the desk, never from a member's phone.
  */
 export async function returnLoan(
   db: Db,
   actor: Actor,
   input: { loanId: string; now?: Date | undefined },
 ): Promise<ReturnResult> {
+  requireStaff(actor);
   const now = input.now ?? new Date();
   const result = await inTransaction(db, async (tx) => {
     const l = await lockActiveLoan(tx, actor, input.loanId);

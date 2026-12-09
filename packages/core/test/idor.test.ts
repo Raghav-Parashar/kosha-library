@@ -1,5 +1,5 @@
 // Authorisation: a member can only see and change their own loans, holds and fines (spec §8, §10).
-import { fine, hold, library, loan, member } from "@kosha/db";
+import { copy, fine, hold, library, loan, member } from "@kosha/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "../src/actor";
@@ -87,9 +87,10 @@ async function refused(p: Promise<unknown>, code: DomainErrorCode) {
 describe("a member reaching for someone else's records", () => {
   it("cannot read, return or renew another member's loan", async () => {
     await refused(getLoan(t.db, t.aisha, victimLoan), "not_found");
+    // Returns are a desk action: refused for any member, before ownership is even looked at.
     await refused(
       returnLoan(t.db, t.aisha, { loanId: victimLoan, now: demoNow() }),
-      "not_found",
+      "forbidden",
     );
     await refused(
       renewLoan(t.db, t.aisha, { loanId: victimLoan, now: demoNow() }),
@@ -190,6 +191,58 @@ describe("a member reaching for someone else's records", () => {
     await refused(kpis(t.db, t.aisha), "forbidden");
     await refused(buyNext(t.db, t.aisha), "forbidden");
     await refused(notFoundSearches(t.db, t.aisha), "forbidden");
+  });
+});
+
+describe("desk actions are staff only", () => {
+  it("refuses checkout and return to members, even for their own loans", async () => {
+    const [c] = (await t.copiesOf("matilda")).filter(
+      (x) => x.status === "available",
+    );
+    await refused(
+      checkout(t.db, t.aisha, {
+        copyId: c?.id as string,
+        idempotencyKey: "self",
+      }),
+      "forbidden",
+    );
+    await refused(
+      checkout(t.db, victim, {
+        copyId: c?.id as string,
+        idempotencyKey: "self-2",
+      }),
+      "forbidden",
+    );
+    const own = (await listLoans(t.db, t.aisha)).items[0];
+    await refused(
+      returnLoan(t.db, t.aisha, { loanId: own?.id as string }),
+      "forbidden",
+    );
+    await refused(
+      returnLoan(t.db, victim, { loanId: victimLoan }),
+      "forbidden",
+    );
+    const [ownStill] = await t.db
+      .select()
+      .from(loan)
+      .where(eq(loan.id, own?.id as string));
+    expect(ownStill?.returnedAt).toBeNull();
+    const [copyStill] = await t.db
+      .select()
+      .from(copy)
+      .where(eq(copy.id, c?.id as string));
+    expect(copyStill?.status).toBe("available");
+  });
+
+  it("still lets members renew their own loans", async () => {
+    const own = (await listLoans(t.db, t.aisha, { now: demoNow() })).items.find(
+      (l) => l.edition.title === "Clean Code",
+    );
+    const renewed = await renewLoan(t.db, t.aisha, {
+      loanId: own?.id as string,
+      now: demoNow(),
+    });
+    expect(renewed.renewals).toBe(1);
   });
 });
 

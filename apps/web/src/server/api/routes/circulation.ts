@@ -12,6 +12,7 @@ import {
   listLoans,
   placeHold,
   renewLoan,
+  requireStaff,
   returnLoan,
   waiveFine,
 } from "@kosha/core";
@@ -110,7 +111,10 @@ export function registerCirculation(app: App) {
       method: "post",
       path: "/loans",
       tags: ["Loans"],
-      summary: "Check out a copy (Idempotency-Key required)",
+      summary:
+        "Staff: check out a copy to a member at the desk (Idempotency-Key required)",
+      description:
+        "Staff only; members get 403. `memberId` is the borrower (defaults to the acting staff member). Members borrow by placing holds.",
       security,
       request: {
         headers: IdempotencyHeader,
@@ -130,6 +134,8 @@ export function registerCirculation(app: App) {
     }),
     async (c) => {
       const actor = requireActor(c);
+      // Refuse members before the Idempotency-Key check, so they get 403 rather than 400.
+      requireStaff(actor);
       const input = c.req.valid("json");
       await guardWrite(c, actor);
       return idempotent(
@@ -154,13 +160,16 @@ export function registerCirculation(app: App) {
       path: "/loans/{id}/return",
       tags: ["Loans"],
       summary:
-        "Return a loan; any fine is charged and the copy goes to the next hold",
+        "Staff: return a loan at the desk; any fine is charged and the copy goes to the next hold",
+      description:
+        "Staff only; members get 403, so nobody can mark a book returned while still holding it.",
       security,
       request: { params: IdParam, headers: IdempotencyHeader },
       responses: { 200: json(ReturnResult, "Returned"), ...writeProblems },
     }),
     async (c) => {
       const actor = requireActor(c);
+      requireStaff(actor);
       const { id } = c.req.valid("param");
       await guardWrite(c, actor);
       return idempotent(

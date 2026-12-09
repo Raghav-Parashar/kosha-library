@@ -26,24 +26,32 @@ describe.skipIf(!url)("simultaneous checkouts on Postgres", () => {
     await client?.pool.end();
   });
 
-  it("ten members, one copy, ten connections: exactly one loan", async () => {
+  /** The librarian at the desk: checkout is staff only. */
+  async function librarian(): Promise<Actor> {
+    const [ravi] = await db
+      .select()
+      .from(member)
+      .where(eq(member.demoPersona, "ravi"));
+    return {
+      userId: "demo-ravi",
+      memberId: ravi?.id as string,
+      libraryId: ravi?.libraryId as string,
+      role: "librarian",
+    };
+  }
+
+  it("ten desks lending one copy to ten members on ten connections: exactly one loan", async () => {
     const copyId = stableId("copy", "the-hobbit", 1);
+    const desk = await librarian();
     const members = await db
       .select()
       .from(member)
       .where(eq(member.memberType, "student"));
-    const actors: Actor[] = members
-      .filter((m) => !m.demoPersona)
-      .slice(0, 10)
-      .map((m) => ({
-        userId: m.id,
-        memberId: m.id,
-        libraryId: m.libraryId,
-        role: m.role,
-      }));
+    const borrowers = members.filter((m) => !m.demoPersona).slice(0, 10);
     const results = await Promise.allSettled(
-      actors.map((a, i) =>
-        checkout(db, a, {
+      borrowers.map((m, i) =>
+        checkout(db, desk, {
+          memberId: m.id,
           copyId,
           idempotencyKey: `race-${i}`,
           now: demoNow(),
@@ -67,20 +75,16 @@ describe.skipIf(!url)("simultaneous checkouts on Postgres", () => {
     expect(active).toHaveLength(1);
   });
 
-  it("one member, ten parallel retries with the same key: one loan", async () => {
+  it("ten parallel retries of one desk checkout with the same key: one loan", async () => {
     const copyId = stableId("copy", "dune", 1);
     const aisha = (
       await db.select().from(member).where(eq(member.demoPersona, "aisha"))
     )[0];
-    const actor: Actor = {
-      userId: "demo-aisha",
-      memberId: aisha?.id as string,
-      libraryId: aisha?.libraryId as string,
-      role: "member",
-    };
+    const desk = await librarian();
     const loans = await Promise.all(
       Array.from({ length: 10 }, () =>
-        checkout(db, actor, {
+        checkout(db, desk, {
+          memberId: aisha?.id as string,
           copyId,
           idempotencyKey: "retry",
           now: demoNow(),

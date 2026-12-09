@@ -76,7 +76,8 @@ const dueDateOf = (d: Date) => localDate(d, DEMO_TIMEZONE);
 describe("checkout", () => {
   it("lends with a due date 14 days out", async () => {
     const c = await freeCopy("the-hobbit");
-    const l = await checkout(t.db, t.aisha, {
+    const l = await checkout(t.db, t.ravi, {
+      memberId: t.aisha.memberId,
       copyId: c.id,
       idempotencyKey: key(),
       now: demoNow(),
@@ -89,7 +90,8 @@ describe("checkout", () => {
 
   it("pushes the due date past Christmas and the winter break", async () => {
     const c = await freeCopy("the-hobbit");
-    const l = await checkout(t.db, t.aisha, {
+    const l = await checkout(t.db, t.ravi, {
+      memberId: t.aisha.memberId,
       copyId: c.id,
       idempotencyKey: key(),
       now: demoNow(2),
@@ -99,7 +101,8 @@ describe("checkout", () => {
 
   it("checks out by barcode", async () => {
     const c = await freeCopy("dune");
-    const l = await checkout(t.db, t.aisha, {
+    const l = await checkout(t.db, t.ravi, {
+      memberId: t.aisha.memberId,
       barcode: c.barcode,
       idempotencyKey: key(),
       now: demoNow(),
@@ -110,12 +113,14 @@ describe("checkout", () => {
   it("replays the same loan for a repeated idempotency key", async () => {
     const c = await freeCopy("the-hobbit");
     const k = key();
-    const a = await checkout(t.db, t.aisha, {
+    const a = await checkout(t.db, t.ravi, {
+      memberId: t.aisha.memberId,
       copyId: c.id,
       idempotencyKey: k,
       now: demoNow(),
     });
-    const b = await checkout(t.db, t.aisha, {
+    const b = await checkout(t.db, t.ravi, {
+      memberId: t.aisha.memberId,
       copyId: c.id,
       idempotencyKey: k,
       now: demoNow(),
@@ -123,7 +128,8 @@ describe("checkout", () => {
     expect(b.id).toBe(a.id);
     const other = await freeCopy("dune");
     await refused(
-      checkout(t.db, t.aisha, {
+      checkout(t.db, t.ravi, {
+        memberId: t.aisha.memberId,
         copyId: other.id,
         idempotencyKey: k,
         now: demoNow(),
@@ -135,7 +141,8 @@ describe("checkout", () => {
   it("requires an idempotency key and exactly one copy reference", async () => {
     const c = await freeCopy("the-hobbit");
     await refused(
-      checkout(t.db, t.aisha, {
+      checkout(t.db, t.ravi, {
+        memberId: t.aisha.memberId,
         copyId: c.id,
         idempotencyKey: " ",
         now: demoNow(),
@@ -143,7 +150,8 @@ describe("checkout", () => {
       "validation_failed",
     );
     await refused(
-      checkout(t.db, t.aisha, {
+      checkout(t.db, t.ravi, {
+        memberId: t.aisha.memberId,
         copyId: c.id,
         barcode: c.barcode,
         idempotencyKey: key(),
@@ -156,7 +164,8 @@ describe("checkout", () => {
   it("refuses a copy already on loan", async () => {
     const l = await activeLoanOf("atomic-habits");
     await refused(
-      checkout(t.db, t.aisha, {
+      checkout(t.db, t.ravi, {
+        memberId: t.aisha.memberId,
         copyId: l.copyId,
         idempotencyKey: key(),
         now: demoNow(),
@@ -169,7 +178,8 @@ describe("checkout", () => {
     // Aisha has 2 of 4 student loans.
     for (const slug of ["the-hobbit", "dune"]) {
       const c = await freeCopy(slug);
-      await checkout(t.db, t.aisha, {
+      await checkout(t.db, t.ravi, {
+        memberId: t.aisha.memberId,
         copyId: c.id,
         idempotencyKey: key(),
         now: demoNow(),
@@ -177,7 +187,8 @@ describe("checkout", () => {
     }
     const c = await freeCopy("matilda");
     await refused(
-      checkout(t.db, t.aisha, {
+      checkout(t.db, t.ravi, {
+        memberId: t.aisha.memberId,
         copyId: c.id,
         idempotencyKey: key(),
         now: demoNow(),
@@ -201,7 +212,8 @@ describe("checkout", () => {
     });
     const c = await freeCopy("the-hobbit");
     await refused(
-      checkout(t.db, t.aisha, {
+      checkout(t.db, t.ravi, {
+        memberId: t.aisha.memberId,
         copyId: c.id,
         idempotencyKey: key(),
         now: demoNow(),
@@ -214,7 +226,8 @@ describe("checkout", () => {
     const [sapiens] = await t.copiesOf("sapiens");
     expect(sapiens?.status).toBe("on_hold_shelf");
     await refused(
-      checkout(t.db, t.aisha, {
+      checkout(t.db, t.ravi, {
+        memberId: t.aisha.memberId,
         copyId: sapiens?.id as string,
         idempotencyKey: key(),
         now: demoNow(),
@@ -225,7 +238,8 @@ describe("checkout", () => {
 
   it("lends the copy on the hold shelf to the member it is held for, fulfilling the hold", async () => {
     const [robot] = await t.copiesOf("the-wild-robot");
-    const l = await checkout(t.db, t.aisha, {
+    const l = await checkout(t.db, t.ravi, {
+      memberId: t.aisha.memberId,
       copyId: robot?.id as string,
       idempotencyKey: key(),
       now: demoNow(),
@@ -242,7 +256,8 @@ describe("checkout", () => {
     // The seeded Nineteen Eighty-Four hold was ready until two days ago and nobody else is waiting.
     const [orwell] = await t.copiesOf("nineteen-eighty-four");
     expect(orwell?.status).toBe("on_hold_shelf");
-    const l = await checkout(t.db, t.aisha, {
+    const l = await checkout(t.db, t.ravi, {
+      memberId: t.aisha.memberId,
       copyId: orwell?.id as string,
       idempotencyKey: key(),
       now: demoNow(),
@@ -255,9 +270,10 @@ describe("checkout", () => {
     expect(stale?.status).toBe("expired");
   });
 
-  it("lets staff lend to a member but not members to each other", async () => {
+  it("is a desk action: staff lend to a member, members cannot lend at all", async () => {
     const c = await freeCopy("the-hobbit");
     const other = await t.otherMember(3);
+    // Not to someone else, and not to themselves either.
     await refused(
       checkout(t.db, t.aisha, {
         copyId: c.id,
@@ -267,6 +283,16 @@ describe("checkout", () => {
       }),
       "forbidden",
     );
+    await refused(
+      checkout(t.db, t.aisha, {
+        copyId: c.id,
+        idempotencyKey: key(),
+        now: demoNow(),
+      }),
+      "forbidden",
+    );
+    const [untouched] = await t.db.select().from(copy).where(eq(copy.id, c.id));
+    expect(untouched?.status).toBe("available");
     const l = await checkout(t.db, t.ravi, {
       copyId: c.id,
       memberId: t.aisha.memberId,
@@ -288,7 +314,8 @@ describe("checkout", () => {
 
   it("does not find copies that don't exist", async () => {
     await refused(
-      checkout(t.db, t.aisha, {
+      checkout(t.db, t.ravi, {
+        memberId: t.aisha.memberId,
         copyId: "00000000-0000-4000-8000-000000000000",
         idempotencyKey: key(),
         now: demoNow(),
@@ -296,7 +323,8 @@ describe("checkout", () => {
       "not_found",
     );
     await refused(
-      checkout(t.db, t.aisha, {
+      checkout(t.db, t.ravi, {
+        memberId: t.aisha.memberId,
         barcode: "NOPE",
         idempotencyKey: key(),
         now: demoNow(),
@@ -307,11 +335,35 @@ describe("checkout", () => {
 });
 
 describe("return", () => {
+  it("is staff only: a member cannot mark their own loan returned", async () => {
+    const godaan = (
+      await listLoans(t.db, t.aisha, { now: demoNow() })
+    ).items.find((l) => l.edition.title === "Godaan");
+    await refused(
+      returnLoan(t.db, t.aisha, {
+        loanId: godaan?.id as string,
+        now: demoNow(5),
+      }),
+      "forbidden",
+    );
+    const [still] = await t.db
+      .select()
+      .from(loan)
+      .where(eq(loan.id, godaan?.id as string));
+    expect(still?.returnedAt).toBeNull();
+    expect(
+      await t.db
+        .select()
+        .from(fine)
+        .where(eq(fine.loanId, godaan?.id as string)),
+    ).toHaveLength(0);
+  });
+
   it("closes an on-time loan without a fine and shelves the copy", async () => {
     const godaan = (
       await listLoans(t.db, t.aisha, { now: demoNow() })
     ).items.find((l) => l.edition.title === "Godaan");
-    const r = await returnLoan(t.db, t.aisha, {
+    const r = await returnLoan(t.db, t.ravi, {
       loanId: godaan?.id as string,
       now: demoNow(),
     });
@@ -350,14 +402,15 @@ describe("return", () => {
 
   it("does not charge for days the library was closed", async () => {
     const c = await freeCopy("the-hobbit");
-    const l = await checkout(t.db, t.aisha, {
+    const l = await checkout(t.db, t.ravi, {
+      memberId: t.aisha.memberId,
       copyId: c.id,
       idempotencyKey: key(),
       now: demoNow(),
     });
     expect(l.dueDate).toBe("2026-12-23");
     // Back 3 Jan: late on 24 Dec, 2 Jan and 3 Jan only.
-    const r = await returnLoan(t.db, t.aisha, {
+    const r = await returnLoan(t.db, t.ravi, {
       loanId: l.id,
       now: demoNow(25),
     });
@@ -412,7 +465,7 @@ describe("return", () => {
     const godaan = (
       await listLoans(t.db, t.aisha, { now: demoNow() })
     ).items.find((l) => l.edition.title === "Godaan");
-    await returnLoan(t.db, t.aisha, {
+    await returnLoan(t.db, t.ravi, {
       loanId: godaan?.id as string,
       now: demoNow(),
     });
@@ -424,12 +477,13 @@ describe("return", () => {
 
     const other = await t.otherMember(1); // opted out (i % 3 !== 0)
     const c = await freeCopy("the-hobbit");
-    const l = await checkout(t.db, other, {
+    const l = await checkout(t.db, t.ravi, {
+      memberId: other.memberId,
       copyId: c.id,
       idempotencyKey: key(),
       now: demoNow(),
     });
-    await returnLoan(t.db, other, { loanId: l.id, now: demoNow(1) });
+    await returnLoan(t.db, t.ravi, { loanId: l.id, now: demoNow(1) });
     expect(
       await t.db
         .select()
@@ -441,12 +495,12 @@ describe("return", () => {
   it("refuses to return twice", async () => {
     const godaan = (await listLoans(t.db, t.aisha, { now: demoNow() }))
       .items[0];
-    await returnLoan(t.db, t.aisha, {
+    await returnLoan(t.db, t.ravi, {
       loanId: godaan?.id as string,
       now: demoNow(),
     });
     await refused(
-      returnLoan(t.db, t.aisha, {
+      returnLoan(t.db, t.ravi, {
         loanId: godaan?.id as string,
         now: demoNow(),
       }),
