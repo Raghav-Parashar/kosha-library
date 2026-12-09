@@ -90,14 +90,14 @@ It resets the demo library in that database, so point it only at a throwaway dat
 
 ## Circulation rules (spec §5)
 
-- **Checkout** runs in one transaction.
+- **Checkout** is a desk action, so it is staff only. Members get `forbidden`; they borrow by placing holds. The librarian picks the borrower with `memberId`. It runs in one transaction.
   - It locks the member row, then the copy row (`FOR UPDATE`).
   - If the copy sits on the hold shelf past its `ready_until`, that hold expires first.
   - It then checks the loan limit, open fines against the threshold, and whether another member's ready hold is attached to the copy.
   - The due date is `issue date + loan days`, pushed past closed days, ending at 23:59:59.999 IST.
   - An idempotency key is required. A retry with the same key returns the same loan.
   - The partial unique index is the backstop if a lock is ever missed.
-- **Return** closes the loan and computes the fine, then hands the copy on.
+- **Return** is staff only too: it is recorded with the book in hand, so a member can't mark a book returned while still holding it (that would clear the fine and hand a copy they still have to the next hold). It closes the loan and computes the fine, then hands the copy on.
   - Only open days after the due date count as late; the first `grace_days` are free; the rest are charged per day up to the cap.
   - The fine stores a JSON snapshot of the rule it used.
   - Members who opted in get a `reading_log` row.
@@ -106,7 +106,10 @@ It resets the demo library in that database, so point it only at a throwaway dat
 - **Holds:** a member has at most `max_holds` open holds, one per edition, and none for a book they already have. A copy on the shelf goes straight to the hold shelf. Ready holds past `ready_until` expire lazily on reads and checkouts, or when `expireReadyHolds` sweeps them, and their copy passes to the next person.
 - **Predicted wait** is always `kind: "estimate"`, with a low–high range and `isDemo` set for the demo library.
   - Formula: the hold at position *p* on *c* copies is served in round ⌈p/c⌉, after the remaining days of the loan that ends soonest for its slot, plus (round − 1) median loan lengths.
-- **Authorisation:** members reach only their own loans, holds and fines. Another member's record answers `not_found`, so ids don't leak. Naming another member in a list filter or a checkout is `forbidden`. Staff (`librarian`, `admin`) reach everything in their own library and nothing in another.
+- **Authorisation:**
+  - Members can read their own loans, holds and fines, renew their own loans, and place and cancel their own holds. Another member's record answers `not_found`, so ids don't leak, and naming another member in a list filter is `forbidden`.
+  - Checkout, return, fine collection and waivers, and reports are staff only (`forbidden` for members).
+  - Staff (`librarian`, `admin`) reach everything in their own library and nothing in another.
 - **Privacy:** `unlinkReturnedLoans` clears `member_id` on loans returned more than 30 days ago. `search_log` stores only the normalised query text, the result count and the day.
 
 ## Demo policies and calendar
@@ -154,8 +157,8 @@ Errors are RFC 9457 `application/problem+json` with a stable `code`, for example
 | GET | `/copies?editionId=&barcode=&cursor=&limit=` | anyone | |
 | GET | `/loans?status=active\|returned\|overdue\|all&memberId=` | signed in | `memberId` is for staff only |
 | GET | `/loans/{id}` | owner or staff | |
-| POST | `/loans` | signed in | Checkout `{ copyId \| barcode, memberId? }`; Idempotency-Key required |
-| POST | `/loans/{id}/return` | owner or staff | Returns the loan, any fine, and the hold it went to |
+| POST | `/loans` | staff | Desk checkout `{ copyId \| barcode, memberId }`; Idempotency-Key required; 403 for members |
+| POST | `/loans/{id}/return` | staff | Desk return: the loan, any fine, and the hold it went to; 403 for members |
 | POST | `/loans/{id}/renew` | owner or staff | |
 | GET | `/holds?status=open\|closed\|all&memberId=` | signed in | Includes queue position and wait estimate |
 | GET | `/holds/{id}` | owner or staff | |
@@ -168,7 +171,7 @@ Errors are RFC 9457 `application/problem+json` with a stable `code`, for example
 | GET | `/reports/kpis` | staff | Labelled `isDemo` |
 | GET | `/reports/buy-next?limit=` | staff | Ranked by holds per copy |
 | GET | `/reports/not-found-searches?days=&limit=` | staff | |
-| GET | `/internal/demo-reset` | cron | `Authorization: Bearer $CRON_SECRET`; not in the OpenAPI document |
+| GET | `/internal/demo-reset` | cron | `Authorization: Bearer $CRON_SECRET`, compared in constant time; not in the OpenAPI document |
 
 Example session:
 
@@ -180,14 +183,21 @@ curl -c jar -H 'content-type: application/json' -d '{"persona":"aisha"}' localho
 curl -b jar localhost:3000/api/v1/loans
 ```
 
+At the desk, as Ravi (`memberId` is the borrower's member id, from `/loans?status=all` or `/holds` as staff):
+
 ```bash
-curl -b jar -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)" -d '{"barcode":"KL24001"}' localhost:3000/api/v1/loans
+curl -c desk -H 'content-type: application/json' -d '{"persona":"ravi"}' localhost:3000/api/v1/session/persona
+```
+
+```bash
+curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)" -d '{"barcode":"KL24001","memberId":"<member id>"}' localhost:3000/api/v1/loans
 ```
 
 ## Guards
 
 - **Origin:** writes with an `Origin` header that isn't trusted get a 403. Cookies are also `SameSite=Lax`.
 - **Rate limits:** a `RateLimiter` interface with an in-memory fixed window today. The limits are 60 searches a minute per IP, 10 sign-ins a minute per IP, 30 writes a minute per user and 300 reads a minute per user. An Upstash implementation can replace it later.
+- **Client IP:** limits keyed by IP use the first `x-forwarded-for` entry. That is only trustworthy behind a proxy that sets the header itself, as Vercel does. Anywhere else a client could spoof it, so put the app behind such a proxy, or key the limits differently, before relying on them.
 - **Demo write cap:** each persona session may make `KOSHA_DEMO_WRITES_PER_DAY` changes a day (`demo_quota`). After that it gets a 429 `demo_write_limit`.
 
 ## Left for later phases

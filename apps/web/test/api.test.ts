@@ -1,7 +1,8 @@
 import { stableId } from "@kosha/core/demo";
-import { loan } from "@kosha/db";
+import { copy, loan } from "@kosha/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sameSecret } from "@/server/api/routes/system";
 import { apiHarness } from "./harness";
 
 let h: Awaited<ReturnType<typeof apiHarness>>;
@@ -199,51 +200,45 @@ describe("circulation as Aisha", () => {
     );
   });
 
-  it("requires an Idempotency-Key to check out, and replays a retry", async () => {
-    const copyId = stableId("copy", "dune", 1);
-    const missing = await h.call("POST", "/loans", {
+  it("cannot check out or return at all: those are desk actions", async () => {
+    // 403 even without an Idempotency-Key, and even for her own loan.
+    const bare = await h.call("POST", "/loans", {
       cookie: aisha,
-      body: { copyId },
+      body: { copyId: stableId("copy", "matilda", 1) },
     });
-    expect(missing.status).toBe(400);
-    expect(missing.json.code).toBe("idempotency_key_required");
-
-    const headers = { "idempotency-key": "aisha-dune-1" };
-    const first = await h.call("POST", "/loans", {
+    expect(bare.status).toBe(403);
+    expect(bare.res.headers.get("content-type")).toContain(
+      "application/problem+json",
+    );
+    expect(bare.json).toMatchObject({
+      code: "forbidden",
+      type: "urn:kosha:problem:forbidden",
+    });
+    const self = await h.call("POST", "/loans", {
       cookie: aisha,
-      body: { copyId },
-      headers,
+      body: { copyId: stableId("copy", "matilda", 1) },
+      headers: { "idempotency-key": "self-checkout" },
     });
-    expect(first.status).toBe(201);
-    const again = await h.call("POST", "/loans", {
+    expect(self.status).toBe(403);
+    const own = (await h.call("GET", "/loans", { cookie: aisha })).json
+      .items[0];
+    const ret = await h.call("POST", `/loans/${own.id}/return`, {
       cookie: aisha,
-      body: { copyId },
-      headers,
     });
-    expect(again.status).toBe(201);
-    expect(again.json.id).toBe(first.json.id);
-    expect(again.res.headers.get("idempotent-replayed")).toBe("true");
-
-    const other = await h.call("POST", "/loans", {
-      cookie: aisha,
-      body: { copyId: stableId("copy", "the-hobbit", 1) },
-      headers,
-    });
-    expect(other.status).toBe(422);
-    expect(other.json.code).toBe("idempotency_key_reused");
+    expect(ret.status).toBe(403);
+    expect(ret.json.code).toBe("forbidden");
+    const [still] = await h.db.select().from(loan).where(eq(loan.id, own.id));
+    expect(still?.returnedAt).toBeNull();
   });
 
-  it("maps refusals to problem+json with a stable code", async () => {
-    const r = await h.call("POST", "/loans", {
-      cookie: aisha,
-      body: { copyId: stableId("copy", "atomic-habits", 1) },
-      headers: { "idempotency-key": "habits" },
-    });
-    expect(r.status).toBe(409);
-    expect(r.json).toMatchObject({
-      code: "copy_unavailable",
-      type: "urn:kosha:problem:copy_unavailable",
-    });
+  it("can renew her own loan", async () => {
+    const loans = (await h.call("GET", "/loans", { cookie: aisha })).json.items;
+    const cc = loans.find(
+      (l: { edition: { title: string } }) => l.edition.title === "Clean Code",
+    );
+    const r = await h.call("POST", `/loans/${cc.id}/renew`, { cookie: aisha });
+    expect(r.status).toBe(200);
+    expect(r.json.renewals).toBe(1);
   });
 
   it("places and cancels a hold", async () => {
@@ -273,7 +268,7 @@ describe("authorisation over HTTP (IDOR)", () => {
     expect(
       (await h.call("POST", `/loans/${theirs}/return`, { cookie: aisha }))
         .status,
-    ).toBe(404);
+    ).toBe(403);
     expect(
       (await h.call("POST", `/loans/${theirs}/renew`, { cookie: aisha }))
         .status,
@@ -343,6 +338,58 @@ describe("authorisation over HTTP (IDOR)", () => {
 });
 
 describe("staff as Ravi", () => {
+  it("requires an Idempotency-Key to check out, and replays a retry", async () => {
+    const copyId = stableId("copy", "dune", 1);
+    const forAisha = { copyId, memberId: h.seed.personas.aisha.memberId };
+    const missing = await h.call("POST", "/loans", {
+      cookie: ravi,
+      body: forAisha,
+    });
+    expect(missing.status).toBe(400);
+    expect(missing.json.code).toBe("idempotency_key_required");
+
+    const headers = { "idempotency-key": "desk-aisha-dune-1" };
+    const first = await h.call("POST", "/loans", {
+      cookie: ravi,
+      body: forAisha,
+      headers,
+    });
+    expect(first.status).toBe(201);
+    expect(first.json.memberId).toBe(h.seed.personas.aisha.memberId);
+    const again = await h.call("POST", "/loans", {
+      cookie: ravi,
+      body: forAisha,
+      headers,
+    });
+    expect(again.status).toBe(201);
+    expect(again.json.id).toBe(first.json.id);
+    expect(again.res.headers.get("idempotent-replayed")).toBe("true");
+
+    const other = await h.call("POST", "/loans", {
+      cookie: ravi,
+      body: { ...forAisha, copyId: stableId("copy", "the-hobbit", 1) },
+      headers,
+    });
+    expect(other.status).toBe(422);
+    expect(other.json.code).toBe("idempotency_key_reused");
+  });
+
+  it("maps refusals to problem+json with a stable code", async () => {
+    const r = await h.call("POST", "/loans", {
+      cookie: ravi,
+      body: {
+        copyId: stableId("copy", "atomic-habits", 1),
+        memberId: h.seed.personas.aisha.memberId,
+      },
+      headers: { "idempotency-key": "habits" },
+    });
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({
+      code: "copy_unavailable",
+      type: "urn:kosha:problem:copy_unavailable",
+    });
+  });
+
   it("sees KPIs labelled demo, buy-next and not-found searches", async () => {
     const k = await h.call("GET", "/reports/kpis", { cookie: ravi });
     expect(k.json).toMatchObject({ isDemo: true });
@@ -376,13 +423,30 @@ describe("staff as Ravi", () => {
     });
   });
 
-  it("checks out to a member at the desk", async () => {
-    const r = await h.call("POST", "/loans", {
+  it("checks out and returns at the desk", async () => {
+    const [free] = await h.db
+      .select()
+      .from(copy)
+      .where(
+        and(
+          eq(copy.editionId, stableId("edition", "clrs")),
+          eq(copy.status, "available"),
+        ),
+      )
+      .limit(1);
+    const borrower = stableId("member", 4);
+    const out = await h.call("POST", "/loans", {
       cookie: ravi,
-      body: { barcode: "KL24001", memberId: stableId("member", 4) },
+      body: { barcode: free?.barcode, memberId: borrower },
       headers: { "idempotency-key": "desk-1" },
     });
-    expect([201, 409]).toContain(r.status);
+    expect(out.status).toBe(201);
+    expect(out.json.memberId).toBe(borrower);
+    const back = await h.call("POST", `/loans/${out.json.id}/return`, {
+      cookie: ravi,
+    });
+    expect(back.status).toBe(200);
+    expect(back.json.loan.returnedAt).not.toBeNull();
   });
 });
 
@@ -426,6 +490,43 @@ describe("guards", () => {
       expect(r.json.code).toBe("demo_disabled");
     } finally {
       await prod.close();
+    }
+  });
+
+  it("compares the cron secret in constant time and refuses mismatches", async () => {
+    expect(sameSecret("Bearer abc", "Bearer abc")).toBe(true);
+    expect(sameSecret("Bearer abd", "Bearer abc")).toBe(false);
+    expect(sameSecret("Bearer ab", "Bearer abc")).toBe(false);
+    expect(sameSecret("", "Bearer abc")).toBe(false);
+    const cron = await apiHarness({ cronSecret: "cron-test-secret" });
+    try {
+      const auth = (v: string) => ({ headers: { authorization: v } });
+      expect((await cron.call("GET", "/internal/demo-reset")).status).toBe(401);
+      expect(
+        (
+          await cron.call(
+            "GET",
+            "/internal/demo-reset",
+            auth("Bearer cron-test-secreT"),
+          )
+        ).status,
+      ).toBe(401);
+      expect(
+        (await cron.call("GET", "/internal/demo-reset", auth("Bearer cron")))
+          .status,
+      ).toBe(401);
+      const ok = await cron.call(
+        "GET",
+        "/internal/demo-reset",
+        auth("Bearer cron-test-secret"),
+      );
+      expect(ok.status).toBe(200);
+      expect(ok.json).toMatchObject({
+        reset: true,
+        editions: cron.seed.editions,
+      });
+    } finally {
+      await cron.close();
     }
   });
 });

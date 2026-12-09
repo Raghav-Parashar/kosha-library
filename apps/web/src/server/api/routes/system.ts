@@ -1,4 +1,5 @@
 // Health, session and demo persona sign-in, and the daily demo reset hook.
+import { timingSafeEqual } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import { localDate } from "@kosha/core";
 import {
@@ -37,6 +38,14 @@ async function sessionInfo(c: Context<AppEnv>) {
       persona: m.demoPersona,
     },
   };
+}
+
+/** Constant-time comparison; different lengths are refused without comparing bytes. */
+export function sameSecret(given: string, expected: string): boolean {
+  const a = Buffer.from(given, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
 
 /** Copies Set-Cookie headers from a Better Auth response onto ours. */
@@ -207,7 +216,12 @@ export function registerSystem(app: App) {
     const deps = c.get("deps");
     if (!deps.demoMode || !deps.cronSecret)
       throw new ProblemError(404, "not_found", "Not found");
-    if (c.req.header("authorization") !== `Bearer ${deps.cronSecret}`) {
+    if (
+      !sameSecret(
+        c.req.header("authorization") ?? "",
+        `Bearer ${deps.cronSecret}`,
+      )
+    ) {
       throw new ProblemError(401, "unauthenticated", "Bad cron secret");
     }
     const configured = process.env.DEMO_ANCHOR;

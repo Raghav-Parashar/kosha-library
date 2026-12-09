@@ -70,6 +70,10 @@ export function requireActor(c: C): Actor {
   return actor;
 }
 
+/**
+ * The first x-forwarded-for entry. Only trustworthy behind a proxy that sets the header itself
+ * (Vercel does); elsewhere clients can spoof it, so IP-keyed limits are advisory there.
+ */
 export function clientIp(c: C): string {
   return (
     c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ||

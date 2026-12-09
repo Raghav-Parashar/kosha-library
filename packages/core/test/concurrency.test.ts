@@ -23,19 +23,21 @@ afterAll(async () => {
 });
 
 describe("simultaneous checkouts", () => {
-  it("two members, one copy: exactly one loan", async () => {
+  it("two desks lending one copy to two members: exactly one loan", async () => {
     const [c] = (await t.copiesOf("the-hobbit")).filter(
       (x) => x.status === "available",
     );
     const a = await t.otherMember(6);
     const b = await t.otherMember(7);
     const results = await Promise.allSettled([
-      checkout(t.db, a, {
+      checkout(t.db, t.ravi, {
+        memberId: a.memberId,
         copyId: c?.id as string,
         idempotencyKey: "a",
         now: demoNow(),
       }),
-      checkout(t.db, b, {
+      checkout(t.db, t.ravi, {
+        memberId: b.memberId,
         copyId: c?.id as string,
         idempotencyKey: "b",
         now: demoNow(),
@@ -59,7 +61,8 @@ describe("simultaneous checkouts", () => {
     );
     const tries = await Promise.all(
       Array.from({ length: 5 }, () =>
-        checkout(t.db, t.aisha, {
+        checkout(t.db, t.ravi, {
+          memberId: t.aisha.memberId,
           copyId: c?.id as string,
           idempotencyKey: "same",
           now: demoNow(),
