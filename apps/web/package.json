@@ -8,20 +8,33 @@
     "start": "next start",
     "lint": "biome check",
     "format": "biome format --write",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@hono/zod-openapi": "1.6.4",
+    "@kosha/core": "workspace:*",
+    "@kosha/db": "workspace:*",
+    "better-auth": "1.7.30",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.23",
     "next": "16.5.1",
+    "pg": "^8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.2",
+    "@electric-sql/pglite-pgvector": "0.1.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "5.1.2"
   }
 }

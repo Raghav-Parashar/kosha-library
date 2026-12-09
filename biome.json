@@ -13,7 +13,8 @@
       "!.next",
       "!dist",
       "!build",
-      "!.claude/worktrees"
+      "!.claude/worktrees",
+      "!packages/db/drizzle/meta"
     ]
   },
   "formatter": {

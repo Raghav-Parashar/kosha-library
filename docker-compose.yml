@@ -1,0 +1,23 @@
+# Local Postgres 17 with pgvector for Kosha Library. `pnpm db:up` (or `docker compose up -d`).
+# Creates kosha_circulation, kosha_discovery and kosha_test (a throwaway database for tests).
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.1-pg17
+    container_name: kosha-postgres
+    environment:
+      POSTGRES_USER: kosha
+      POSTGRES_PASSWORD: kosha
+      POSTGRES_DB: kosha_circulation
+    ports:
+      - "54330:5432"
+    volumes:
+      - kosha-pg:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/10-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kosha -d kosha_circulation"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  kosha-pg:
