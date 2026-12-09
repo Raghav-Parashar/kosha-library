@@ -1,4 +1,5 @@
 // The real API (Hono + Better Auth) over PGlite with the demo seed.
+import { randomBytes } from "node:crypto";
 import { type Db, startOfLocalDay } from "@kosha/core";
 import { DEMO_ANCHOR, DEMO_TIMEZONE, seedDemo } from "@kosha/core/demo";
 import { createTestCirculationDb } from "@kosha/db/testing";
@@ -24,7 +25,8 @@ export async function apiHarness(overrides: Partial<ApiDeps> = {}) {
   const seed = await seedDemo(db);
   const auth = createAuth({
     db: t.db,
-    secret: "0".repeat(64) // placeholder: tests generate a random secret now,
+    // A fresh random secret per test run: nothing secret-shaped lives in the repo.
+    secret: randomBytes(32).toString("hex"),
     baseURL: ORIGIN,
     trustedOrigins: [ORIGIN],
     secureCookies: false,
