@@ -1,0 +1,199 @@
+# Backend: running it locally
+
+The data foundations from spec phase 4: two Postgres databases, the circulation rules in `packages/core`, Better Auth sessions with demo personas, and the `/api/v1` API. Architecture and rules are in [the system spec](superpowers/specs/2026-12-09-kosha-library-design.md) (§3–6, §8–10).
+
+## Quick start
+
+Requires Node 24, pnpm 11 and Docker.
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm db:up
+```
+
+That starts Postgres 17 with pgvector on port **54330**, with three databases: `kosha_circulation`, `kosha_discovery` and `kosha_test`.
+
+Create `apps/web/.env.local` (it is git-ignored):
+
+```
+DATABASE_URL_CIRCULATION=postgres://kosha:kosha@localhost:54330/kosha_circulation
+DATABASE_URL_DISCOVERY=postgres://kosha:kosha@localhost:54330/kosha_discovery
+BETTER_AUTH_URL=http://localhost:3000
+```
+
+Then migrate and seed:
+
+```bash
+pnpm db:migrate
+```
+
+```bash
+pnpm db:seed
+```
+
+```bash
+pnpm dev
+```
+
+Check it with `curl localhost:3000/api/v1/health`. The OpenAPI document is at `/api/v1/openapi.json`.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `pnpm db:up` | Starts the local Postgres + pgvector container (`docker-compose.yml`). |
+| `pnpm db:migrate` | Applies the Drizzle migrations to both databases. Safe to rerun. |
+| `pnpm db:seed` | Seeds the "Central Library" demo. It refuses if the library already exists. Pass `-- --anchor=YYYY-MM-DD` to shift every date. |
+| `pnpm db:reset` | The daily demo reset: it drops the demo library (everything cascades from `library`) and seeds it again. Persona users and their sessions survive. |
+| `pnpm db:generate` | Generates a new migration after you edit a schema in `packages/db/src`. |
+| `pnpm test` | Runs every test. They use PGlite (in-process Postgres with pg_trgm and pgvector), so no server is needed. |
+
+For the concurrency test on a real Postgres (ten parallel connections racing for one copy), run:
+
+```bash
+TEST_DATABASE_URL=postgres://kosha:kosha@localhost:54330/kosha_test pnpm --filter @kosha/core test
+```
+
+It resets the demo library in that database, so point it only at a throwaway database.
+
+## Environment
+
+| Variable | Default | Notes |
+|---|---|---|
+| `DATABASE_URL_CIRCULATION` | none | Required. Without it the API answers `/health` and returns a 503 problem for everything else. |
+| `DATABASE_URL_DISCOVERY` | none | Optional. It adds discovery fields to `works/:id`. |
+| `BETTER_AUTH_SECRET` | dev-only fallback | Required in production (`openssl rand -base64 32`). |
+| `BETTER_AUTH_URL` | `http://localhost:3000` | The origin cookies and Origin checks use. |
+| `KOSHA_TRUSTED_ORIGINS` | none | Extra trusted origins, comma-separated. |
+| `KOSHA_DEMO_MODE` | `true` outside production | Turns on persona sign-in. In production you must set it to `true` explicitly. |
+| `KOSHA_DEMO_WRITES_PER_DAY` | `20` | Write cap per persona session per day. |
+| `KOSHA_LIBRARY_SLUG` | `central` | The library the API serves. |
+| `CRON_SECRET` | none | Enables `GET /api/v1/internal/demo-reset` with `Authorization: Bearer …` (Vercel Cron). |
+| `DEMO_ANCHOR` | `2026-12-09` | The demo's "today" for the seed and the reset. `today` uses the current date in IST. |
+
+## What is in each package
+
+- **`packages/db`** holds the Drizzle schemas and migrations (`drizzle/circulation`, `drizzle/discovery`), the node-postgres clients and migrators (`@kosha/db/client`) and the PGlite test harness (`@kosha/db/testing`).
+  - **Circulation tables:** `library`, `member`, `edition`, `copy`, `loan`, `hold`, `fine`, `policy`, `closed_day`, `purchase_request`, `search_log`, `audit_log`, `ai_action`, `reading_log`, `notification` (the hold-ready outbox), `idempotency_record` and `demo_quota`, plus the Better Auth tables `user`, `session`, `account` and `verification`. Every circulation table carries `library_id`. The auth tables don't, because identity is global and membership is per library.
+  - **Guarantees enforced by the database:** at most one active loan per copy (a partial unique index), one open hold per member per edition, one ready hold per copy and one fine per loan.
+  - **Discovery tables:** `work`, `work_ai`, `work_embedding` (`halfvec(384)` with an HNSW cosine index), `work_sim`, `collection` and `collection_item`. GIN full-text and pg_trgm indexes cover titles and authors in both databases.
+  - **Cross-database key:** `edition.work_id` points at `work.id`. It holds an Open Library work id when one is known, else `kosha:<slug>`. The seed uses `kosha:` ids and never invents Open Library ids or ISBNs.
+- **`packages/core`** holds the framework-free rules. Every function takes an `Actor` built from the session.
+  - Pure maths: `dates.ts` (local dates, due dates past closed days) and `rules.ts` (fines with grace, cap and calendar; policy checks; predicted wait).
+  - Transactional rules: `loans.ts`, `holds.ts`, `fines.ts`, `catalog.ts` and `reports.ts`.
+  - The seed and reset live in `demo/` (`@kosha/core/demo`). They sit in core, not db, so seeded due dates, ready-until dates and fines come from the same rules the app uses.
+- **`apps/web/src/server`** holds the server-only wiring: `config.ts`, `db.ts` (lazy pools), `auth.ts` (Better Auth) and `api/` (the Hono app).
+- **`apps/web/src/app/api/v1/[[...route]]/route.ts`** is the single Next route handler that mounts the app.
+
+## Circulation rules (spec §5)
+
+- **Checkout** runs in one transaction.
+  - It locks the member row, then the copy row (`FOR UPDATE`).
+  - If the copy sits on the hold shelf past its `ready_until`, that hold expires first.
+  - It then checks the loan limit, open fines against the threshold, and whether another member's ready hold is attached to the copy.
+  - The due date is `issue date + loan days`, pushed past closed days, ending at 23:59:59.999 IST.
+  - An idempotency key is required. A retry with the same key returns the same loan.
+  - The partial unique index is the backstop if a lock is ever missed.
+- **Return** closes the loan and computes the fine, then hands the copy on.
+  - Only open days after the due date count as late; the first `grace_days` are free; the rest are charged per day up to the cap.
+  - The fine stores a JSON snapshot of the rule it used.
+  - Members who opted in get a `reading_log` row.
+  - The copy goes to the oldest waiting hold (`ready`, `pickup_shelf`, `ready_until` = today + hold-shelf days, past closed days) and a `hold_ready` notification is queued. With nobody waiting, the copy goes back on the shelf.
+- **Renewal** is allowed only under the renewal limit, when the loan is not overdue, and when nobody is waiting.
+- **Holds:** a member has at most `max_holds` open holds, one per edition, and none for a book they already have. A copy on the shelf goes straight to the hold shelf. Ready holds past `ready_until` expire lazily on reads and checkouts, or when `expireReadyHolds` sweeps them, and their copy passes to the next person.
+- **Predicted wait** is always `kind: "estimate"`, with a low–high range and `isDemo` set for the demo library.
+  - Formula: the hold at position *p* on *c* copies is served in round ⌈p/c⌉, after the remaining days of the loan that ends soonest for its slot, plus (round − 1) median loan lengths.
+- **Authorisation:** members reach only their own loans, holds and fines. Another member's record answers `not_found`, so ids don't leak. Naming another member in a list filter or a checkout is `forbidden`. Staff (`librarian`, `admin`) reach everything in their own library and nothing in another.
+- **Privacy:** `unlinkReturnedLoans` clears `member_id` on loans returned more than 30 days ago. `search_log` stores only the normalised query text, the result count and the day.
+
+## Demo policies and calendar
+
+| Member type | Loan days | Max loans | Renewals | Max holds | Fine per day | Grace | Fine cap | Checkout blocked above | Hold shelf |
+|---|---|---|---|---|---|---|---|---|---|
+| Student | 14 | 4 | 2 | 5 | ₹2 | 1 day | ₹100 | ₹50 open | 3 days |
+| Faculty | 30 | 10 | 3 | 10 | ₹1 | 2 days | ₹50 | ₹100 open | 5 days |
+| Staff | 21 | 6 | 2 | 5 | ₹1 | 1 day | ₹50 | ₹50 open | 3 days |
+
+The library is closed on 24 Nov (Guru Nanak Jayanti), 25 Dec (Christmas), 26–31 Dec (winter break), 1 Jan and 26 Jan.
+
+## Demo state (anchor 9 Dec 2026)
+
+- **Central Library:** 192 real titles and 400 copies. Accession numbers start at 24001 and barcodes are `KL` followed by the accession number. Call numbers are Dewey class plus a three-letter author mark (`005.1 COR`), and shelves are `A-1` to `L-10`. Pickup is shelf `H-2`.
+- **Aisha S.** (student, reading history on):
+  - Godaan is due 10 Dec and Clean Code is due 13 Dec.
+  - The Wild Robot is ready on H-2 until 12 Dec.
+  - Her history holds five returned books. The three returned more than 30 days ago are unlinked from her on the loan record but kept in her opted-in reading log.
+- **Ravi K.:** the librarian.
+- **Queues:**
+  - Klara and the Sun: both copies out, 3 waiting.
+  - Atomic Habits: both copies out, 14 waiting (top of buy-next).
+  - The Psychology of Money: both copies out, 4 waiting.
+  - Ready holds for others: two current, one already past `ready_until` (lazy expiry clears it).
+- **Other members:** 32 more (28 students, 4 faculty), with about 50 active loans (some overdue) and about 520 returned loans over the last five months. Fines come from late returns: open, paid and one waived.
+- **Search log:** anonymised entries, including not-found searches such as "ikigai" and "gate cse previous year papers".
+
+## API (`/api/v1`)
+
+Errors are RFC 9457 `application/problem+json` with a stable `code`, for example `copy_unavailable`, `loan_limit_reached`, `holds_waiting` or `demo_write_limit`. Lists return `{ items, nextCursor }`; pass `cursor` back for the next page. Mutations accept `Idempotency-Key`, and checkout requires it. A retry replays the first response with `Idempotent-Replayed: true`; the same key with a different body is a 422. Identity comes only from the `kosha.session_token` cookie; any user or member id in a body or query is never treated as the acting identity.
+
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| GET | `/health` | anyone | Liveness plus a database check |
+| GET | `/openapi.json` | anyone | OpenAPI 3.1, generated from the zod schemas |
+| GET | `/session` | anyone | The signed-in member, or `signedIn: false` |
+| POST | `/session/persona` | anyone (demo mode) | `{ "persona": "aisha" \| "ravi" }` sets the HttpOnly cookie |
+| POST | `/session/sign-out` | signed in | Clears the session |
+| GET/POST | `/auth/*` | | Better Auth's own endpoints |
+| GET | `/search?q=&cursor=&limit=` | anyone | Keyword + trigram search, typo-tolerant, logged anonymously |
+| GET | `/works/{id}` | anyone | Editions, availability and the estimated wait for a new hold |
+| GET | `/editions?workId=&cursor=&limit=` | anyone | |
+| GET | `/editions/{id}` | anyone | |
+| GET | `/copies?editionId=&barcode=&cursor=&limit=` | anyone | |
+| GET | `/loans?status=active\|returned\|overdue\|all&memberId=` | signed in | `memberId` is for staff only |
+| GET | `/loans/{id}` | owner or staff | |
+| POST | `/loans` | signed in | Checkout `{ copyId \| barcode, memberId? }`; Idempotency-Key required |
+| POST | `/loans/{id}/return` | owner or staff | Returns the loan, any fine, and the hold it went to |
+| POST | `/loans/{id}/renew` | owner or staff | |
+| GET | `/holds?status=open\|closed\|all&memberId=` | signed in | Includes queue position and wait estimate |
+| GET | `/holds/{id}` | owner or staff | |
+| POST | `/holds` | signed in | `{ editionId, memberId? }` |
+| POST | `/holds/{id}/cancel` | owner or staff | |
+| GET | `/fines?status=open\|paid\|waived\|all&memberId=` | signed in | Amounts in paise |
+| GET | `/fines/{id}` | owner or staff | Includes the rule snapshot |
+| POST | `/fines/{id}/collect` | staff | Records a cash payment |
+| POST | `/fines/{id}/waive` | staff | `{ "reason": "…" }` is required |
+| GET | `/reports/kpis` | staff | Labelled `isDemo` |
+| GET | `/reports/buy-next?limit=` | staff | Ranked by holds per copy |
+| GET | `/reports/not-found-searches?days=&limit=` | staff | |
+| GET | `/internal/demo-reset` | cron | `Authorization: Bearer $CRON_SECRET`; not in the OpenAPI document |
+
+Example session:
+
+```bash
+curl -c jar -H 'content-type: application/json' -d '{"persona":"aisha"}' localhost:3000/api/v1/session/persona
+```
+
+```bash
+curl -b jar localhost:3000/api/v1/loans
+```
+
+```bash
+curl -b jar -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)" -d '{"barcode":"KL24001"}' localhost:3000/api/v1/loans
+```
+
+## Guards
+
+- **Origin:** writes with an `Origin` header that isn't trusted get a 403. Cookies are also `SameSite=Lax`.
+- **Rate limits:** a `RateLimiter` interface with an in-memory fixed window today. The limits are 60 searches a minute per IP, 10 sign-ins a minute per IP, 30 writes a minute per user and 300 reads a minute per user. An Upstash implementation can replace it later.
+- **Demo write cap:** each persona session may make `KOSHA_DEMO_WRITES_PER_DAY` changes a day (`demo_quota`). After that it gets a 429 `demo_write_limit`.
+
+## Left for later phases
+
+- Semantic search (query embeddings plus `work_embedding`) and reciprocal-rank fusion with the keyword and trigram results; age-band filtering inside the query.
+- The pipelines that fill the discovery database from Open Library (real work ids, ISBNs, covers, descriptions) and compute `work_sim`.
+- AI endpoints (`ai/chat`, `ai/actions/:id/confirm`) using `ai_action`; `packages/ai` is still empty.
+- `members`, `purchase-requests` and `catalog/isbn` / `catalog/drafts` endpoints; sending notifications (the outbox fills but nothing sends it); a daily cron for `expireReadyHolds` and `unlinkReturnedLoans`.
+- An Upstash rate limiter for serverless deployments.

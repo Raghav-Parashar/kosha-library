@@ -14,3 +14,13 @@ pnpm dev
 ```
 
 Copy `.env.example` to `apps/web/.env.local` to enable databases and AI providers; everything is optional for UI work.
+
+## Backend
+
+The circulation and discovery databases, domain rules, demo seed and `/api/v1` API are described in [docs/backend.md](docs/backend.md). For a local Postgres with pgvector in Docker, one command:
+
+```bash
+pnpm db:up
+```
+
+Then set the database URLs in `apps/web/.env.local` (see docs/backend.md) and run `pnpm db:migrate && pnpm db:seed`. Tests need no server: `pnpm test` uses PGlite.
