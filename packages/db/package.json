@@ -5,12 +5,29 @@
   "description": "Drizzle schemas and migrations for the circulation and discovery databases.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate --config=drizzle.circulation.config.ts && drizzle-kit generate --config=drizzle.discovery.config.ts",
+    "db:migrate": "tsx scripts/migrate.ts"
   },
   "devDependencies": {
-    "typescript": "^5"
+    "@electric-sql/pglite": "0.6.2",
+    "@electric-sql/pglite-pgvector": "0.1.2",
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "0.31.11",
+    "kysely": "0.29.9",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "pg": "^8.23.1"
   }
 }

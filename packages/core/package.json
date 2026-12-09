@@ -5,12 +5,27 @@
   "description": "Domain rules: loans, holds, fines, policies, calendar. Framework-free; every caller passes an Actor and a transaction.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./demo": "./src/demo/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:reset": "tsx scripts/seed.ts --reset"
   },
   "devDependencies": {
-    "typescript": "^5"
+    "@electric-sql/pglite": "0.6.2",
+    "@electric-sql/pglite-pgvector": "0.1.2",
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "tsx": "4.23.15",
+    "typescript": "^5",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@kosha/db": "workspace:*",
+    "drizzle-orm": "0.45.4"
   }
 }

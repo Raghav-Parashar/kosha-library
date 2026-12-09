@@ -1,0 +1,43 @@
+// Server-only configuration, read from the environment at request time (never at import time).
+// Nothing here may use the NEXT_PUBLIC_ prefix.
+
+const DEV_SECRET = "kosha-dev-secret-do-not-use-in-production-0000";
+
+export interface ServerConfig {
+  circulationUrl: string | undefined;
+  discoveryUrl: string | undefined;
+  authSecret: string | undefined;
+  baseURL: string;
+  trustedOrigins: string[];
+  /** Demo persona sign-in. On by default outside production; set KOSHA_DEMO_MODE to override. */
+  demoMode: boolean;
+  demoWritesPerDay: number;
+  librarySlug: string;
+  cronSecret: string | undefined;
+  production: boolean;
+}
+
+export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+  const production = env.NODE_ENV === "production";
+  const baseURL = env.BETTER_AUTH_URL || "http://localhost:3000";
+  const demo = env.KOSHA_DEMO_MODE;
+  return {
+    circulationUrl: env.DATABASE_URL_CIRCULATION || undefined,
+    discoveryUrl: env.DATABASE_URL_DISCOVERY || undefined,
+    // A fixed secret is fine for local development only; production refuses to start auth without one.
+    authSecret: env.BETTER_AUTH_SECRET || (production ? undefined : DEV_SECRET),
+    baseURL,
+    trustedOrigins: [
+      new URL(baseURL).origin,
+      ...(env.KOSHA_TRUSTED_ORIGINS ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ],
+    demoMode: demo === undefined ? !production : demo === "true",
+    demoWritesPerDay: Number(env.KOSHA_DEMO_WRITES_PER_DAY) || 20,
+    librarySlug: env.KOSHA_LIBRARY_SLUG || "central",
+    cronSecret: env.CRON_SECRET || undefined,
+    production,
+  };
+}
