@@ -1,5 +1,8 @@
 # Local Postgres 17 with pgvector for Kosha Library. `pnpm db:up` (or `docker compose up -d`).
 # Creates kosha_circulation, kosha_discovery and kosha_test (a throwaway database for tests).
+# A fixed project and volume name, so every checkout and worktree shares one database.
+name: kosha-library
+
 services:
   postgres:
     image: pgvector/pgvector:0.8.1-pg17
@@ -21,3 +24,4 @@ services:
 
 volumes:
   kosha-pg:
+    name: kosha-library-pg

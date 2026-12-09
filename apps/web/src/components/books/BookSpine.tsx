@@ -23,6 +23,18 @@ export function spineHeight(book: Pick<ShelfBook, "title" | "pages">): number {
   return 205 + (h % 61);
 }
 
+/**
+ * Call numbers must fit their label: IBM Plex Mono glyphs are 0.6em wide, the label is the
+ * spine width minus 8px, so shrink below the 8.5px default only as much as the longest line needs.
+ */
+export function labelFontSize(
+  spineW: number,
+  call: { class: string; cutter: string },
+): number {
+  const longest = Math.max(call.class.length, call.cutter.length, 1);
+  return Math.min(8.5, Math.floor(((spineW - 10) / (longest * 0.6)) * 10) / 10);
+}
+
 export interface BookSpineProps {
   book: ShelfBook;
   onOpen?: (book: ShelfBook, el: HTMLButtonElement) => void;
@@ -41,35 +53,50 @@ export const BookSpine = forwardRef<HTMLButtonElement, BookSpineProps>(
     const surname = book.author.split(" ").at(-1) ?? book.author;
     const titleSize =
       book.title.length > 22 ? 12 : book.title.length > 16 ? 13.5 : undefined;
+    const size = {
+      width: spineWidth(book.title),
+      height: height ?? spineHeight(book),
+    };
+    const label = `${book.title} by ${book.author}, ${book.statusText}`;
+    const face = (
+      <span
+        className="spine-face cloth"
+        style={{ "--c": book.cloth, color: ink } as CSSProperties}
+      >
+        <i className="spine-band" />
+        <span className="spine-title" style={{ fontSize: titleSize }}>
+          {book.title}
+        </span>
+        <span className="spine-author">{surname}</span>
+        <i className="spine-band" />
+        <span
+          className="spine-label"
+          style={{ fontSize: labelFontSize(size.width, book.callNumber) }}
+        >
+          <i style={{ background: AVAILABILITY_COLOR[book.availability] }} />
+          {book.callNumber.class}
+          <br />
+          {book.callNumber.cutter}
+        </span>
+      </span>
+    );
+    // A spine that opens nothing yet is an image with a full name, not a dead button.
+    if (!onOpen)
+      return (
+        <span className="spine" style={size} role="img" aria-label={label}>
+          {face}
+        </span>
+      );
     return (
       <button
         ref={ref}
         type="button"
         className="spine"
-        style={{
-          width: spineWidth(book.title),
-          height: height ?? spineHeight(book),
-        }}
-        aria-label={`${book.title} by ${book.author}, ${book.statusText}`}
-        onClick={(e) => onOpen?.(book, e.currentTarget)}
+        style={size}
+        aria-label={label}
+        onClick={(e) => onOpen(book, e.currentTarget)}
       >
-        <span
-          className="spine-face cloth"
-          style={{ "--c": book.cloth, color: ink } as CSSProperties}
-        >
-          <i className="spine-band" />
-          <span className="spine-title" style={{ fontSize: titleSize }}>
-            {book.title}
-          </span>
-          <span className="spine-author">{surname}</span>
-          <i className="spine-band" />
-          <span className="spine-label">
-            <i style={{ background: AVAILABILITY_COLOR[book.availability] }} />
-            {book.callNumber.class}
-            <br />
-            {book.callNumber.cutter}
-          </span>
-        </span>
+        {face}
       </button>
     );
   },

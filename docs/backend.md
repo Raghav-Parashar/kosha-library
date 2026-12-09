@@ -44,7 +44,7 @@ Check it with `curl localhost:3000/api/v1/health`. The OpenAPI document is at `/
 
 | Command | What it does |
 |---|---|
-| `pnpm db:up` | Starts the local Postgres + pgvector container (`docker-compose.yml`). |
+| `pnpm db:up` | Starts the local Postgres + pgvector container (`docker-compose.yml`). The compose project (`kosha-library`) and volume (`kosha-library-pg`) have fixed names, so every checkout and worktree shares one database. |
 | `pnpm db:migrate` | Applies the Drizzle migrations to both databases. Safe to rerun. |
 | `pnpm db:seed` | Seeds the "Central Library" demo. It refuses if the library already exists. Pass `-- --anchor=YYYY-MM-DD` to shift every date. |
 | `pnpm db:reset` | The daily demo reset: it drops the demo library (everything cascades from `library`) and seeds it again. Persona users and their sessions survive. |

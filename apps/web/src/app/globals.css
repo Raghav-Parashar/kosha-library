@@ -565,6 +565,49 @@ html.no-grain body::before {
   opacity: 0.9;
 }
 
+/* ---------- Ready-hold ribbon (MOTION.ribbonDrop): drops, swings once, settles ---------- */
+.ready-ribbon {
+  position: absolute;
+  top: -4px;
+  right: 26px;
+  width: 18px;
+  height: var(--ribbon-drop-h);
+  transform-origin: 50% 0;
+  background: linear-gradient(
+    90deg,
+    #c97f12,
+    #f2a33a 45%,
+    #f8c873 55%,
+    #d98c19
+  );
+}
+.ready-ribbon::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -9px;
+  height: 9px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 30%, 0 100%);
+}
+.ready-ribbon[data-drop] {
+  animation:
+    ready-ribbon-drop var(--ribbon-drop-ms) var(--ease-stamp) both,
+    ready-ribbon-swing var(--ribbon-swing-ms) ease-in-out var(--ribbon-drop-ms)
+    1;
+}
+@keyframes ready-ribbon-drop {
+  from {
+    height: 0;
+  }
+}
+@keyframes ready-ribbon-swing {
+  50% {
+    transform: rotate(var(--ribbon-swing-deg));
+  }
+}
+
 /* ---------- LibrarianMessage ---------- */
 .librarian {
   border: 1px solid var(--line);

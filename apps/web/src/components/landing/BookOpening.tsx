@@ -95,6 +95,8 @@ export function BookOpening() {
   const [caption, setCaption] = useState<CaptionId>("cover");
   const [ribbon, setRibbon] = useState(false);
   const [persona, setPersona] = useState<Persona>("aisha");
+  /** Which persona the server has signed in (HttpOnly session cookie), if any. */
+  const [signedIn, setSignedIn] = useState<Persona | null>(null);
 
   /** Scroll position (document px) for a given progress through the book. */
   const scrollFor = useCallback((r: number) => {
@@ -210,6 +212,14 @@ export function BookOpening() {
 
   const openAs = (p: Persona) => {
     setPersona(p);
+    // Sign in as the persona while the page turns. The session lives in an HttpOnly cookie.
+    fetch("/api/v1/session/persona", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ persona: p }),
+    })
+      .then((r) => setSignedIn(r.ok ? p : null))
+      .catch(() => setSignedIn(null));
     jumpTo(scrollFor(C.rawScale * C.personaScrollTo));
     // Move focus to the reader's first page: screen readers hear it, and the
     // turned-away plate button no longer holds focus.
@@ -252,7 +262,11 @@ export function BookOpening() {
                     : "Aisha’s shelf today"
                 }
               >
-                <FirstPage persona={persona} ribbon={ribbon} />
+                <FirstPage
+                  persona={persona}
+                  ribbon={ribbon}
+                  signedIn={signedIn === persona}
+                />
               </section>
 
               <div ref={fly} className={s.leaf}>
