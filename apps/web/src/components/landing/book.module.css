@@ -446,3 +446,19 @@ button.tocItem {
   color: #1c1a17;
   font-weight: 600;
 }
+
+/* Into the reading room, once the persona is signed in. */
+.enter {
+  position: absolute;
+  left: 40px;
+  bottom: 28px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  background: var(--cloth-teal);
+  color: #f3ebdd;
+  font: 600 15px var(--font-sans);
+  text-decoration: none;
+}

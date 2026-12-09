@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type CSSProperties, useEffect, useState } from "react";
 import { DateSlip } from "@/components/paper/DateSlip";
 import s from "./book.module.css";
@@ -36,8 +37,11 @@ const BECAUSE: [string, string, number][] = [
 export function FirstPage({
   persona,
   ribbon,
+  signedIn = false,
 }: {
   persona: Persona;
+  /** True once the server has signed this persona in: the reading room is open. */
+  signedIn?: boolean;
   ribbon: boolean;
 }) {
   const hello = useGreeting();
@@ -63,7 +67,7 @@ export function FirstPage({
         <div>
           <div className={s.readyKicker}>Ready for pickup</div>
           <div className={s.readyTitle}>The Wild Robot</div>
-          <div className={s.readyMeta}>Shelf H-2 · hold until Fri 12 Dec</div>
+          <div className={s.readyMeta}>Shelf H-2 · hold until Sat 12 Dec</div>
         </div>
       </div>
       <div className={s.slips}>
@@ -81,7 +85,7 @@ export function FirstPage({
         />
         <DateSlip
           heading="DATE DUE · CLEAN CODE"
-          entries={[{ key: "13-dec", stamp: "13 DEC", note: "Sat" }]}
+          entries={[{ key: "13-dec", stamp: "13 DEC", note: "Sun" }]}
           lines={2}
           pitch={22}
         />
@@ -100,6 +104,11 @@ export function FirstPage({
           </span>
         ))}
       </div>
+      {signedIn && (
+        <Link href="/home" className={s.enter}>
+          Open your reading room
+        </Link>
+      )}
       <span className={s.demoMark}>demo shelf</span>
     </div>
   );

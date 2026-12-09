@@ -1,7 +1,5 @@
 // Builds the API once per server instance from the environment. Server-only.
-import { createAuth } from "../auth";
-import { readConfig } from "../config";
-import { circulationDb, discoveryDb } from "../db";
+import { getServices } from "../services";
 import { API_BASE, createApi } from "./app";
 import { problemResponse } from "./problem";
 import { MemoryRateLimiter } from "./rate-limit";
@@ -32,28 +30,16 @@ function unconfigured(reason: string): Handler {
 }
 
 export function getApiHandler(): Handler {
-  const config = readConfig();
-  const key = JSON.stringify(config);
-  if (cached?.key === key) return cached.handle;
+  const result = getServices();
+  if (cached?.key === result.key) return cached.handle;
   let handle: Handler;
-  if (!config.circulationUrl) {
-    handle = unconfigured(
-      "Set DATABASE_URL_CIRCULATION (see docs/backend.md).",
-    );
-  } else if (!config.authSecret) {
-    handle = unconfigured("Set BETTER_AUTH_SECRET.");
+  if (!result.ok) {
+    handle = unconfigured(result.reason);
   } else {
-    const db = circulationDb(config.circulationUrl);
-    const auth = createAuth({
-      db,
-      secret: config.authSecret,
-      baseURL: config.baseURL,
-      trustedOrigins: config.trustedOrigins,
-      secureCookies: config.production,
-    });
+    const { config, db, discovery, auth } = result.services;
     const app = createApi({
       db,
-      discovery: config.discoveryUrl ? discoveryDb(config.discoveryUrl) : null,
+      discovery,
       auth,
       rateLimiter: new MemoryRateLimiter(),
       demoMode: config.demoMode,
@@ -65,6 +51,6 @@ export function getApiHandler(): Handler {
     });
     handle = (req) => app.fetch(req);
   }
-  cached = { key, handle };
+  cached = { key: result.key, handle };
   return handle;
 }

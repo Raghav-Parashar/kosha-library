@@ -1,68 +1,41 @@
 // Per-request guards: who is acting, rate limits, the demo write cap and idempotent replays.
 import { createHash } from "node:crypto";
 import type { Actor } from "@kosha/core";
-import { demoQuota, idempotencyRecord, library, member } from "@kosha/db";
+import { demoQuota, idempotencyRecord } from "@kosha/db";
 import { and, eq, sql } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
+import { clearLibraryCache, libraryIdFor, sessionMember } from "../actor";
 import type { AppEnv } from "./context";
 import { type Problem, ProblemError, problemFrom } from "./problem";
 import { RULES } from "./rate-limit";
 
 type C = Context<AppEnv>;
 
-const libraryIds = new Map<string, string>();
-
 /** Resolves the library and, if there is a session cookie, the acting member. */
 export const resolveActor: MiddlewareHandler<AppEnv> = async (c, next) => {
   const deps = c.get("deps");
-  let libraryId = libraryIds.get(deps.librarySlug);
+  const libraryId = await libraryIdFor(deps.db, deps.librarySlug);
   if (!libraryId) {
-    const [lib] = await deps.db
-      .select({ id: library.id })
-      .from(library)
-      .where(eq(library.slug, deps.librarySlug));
-    if (!lib) {
-      throw new ProblemError(
-        503,
-        "library_not_seeded",
-        "The library has not been set up",
-        "Run pnpm db:seed.",
-      );
-    }
-    libraryId = lib.id;
-    libraryIds.set(deps.librarySlug, libraryId);
+    throw new ProblemError(
+      503,
+      "library_not_seeded",
+      "The library has not been set up",
+      "Run pnpm db:seed.",
+    );
   }
   c.set("libraryId", libraryId);
-  c.set("actor", null);
-  c.set("sessionId", null);
-  if ((c.req.header("cookie") ?? "").includes("kosha.")) {
-    const s = await deps.auth.api.getSession({ headers: c.req.raw.headers });
-    if (s) {
-      const [m] = await deps.db
-        .select()
-        .from(member)
-        .where(
-          and(eq(member.userId, s.user.id), eq(member.libraryId, libraryId)),
-        );
-      if (m) {
-        c.set("sessionId", s.session.id);
-        c.set("actor", {
-          userId: s.user.id,
-          memberId: m.id,
-          libraryId: m.libraryId,
-          role: m.role,
-          persona: m.demoPersona ?? undefined,
-        });
-      }
-    }
-  }
+  const s = await sessionMember(
+    deps.db,
+    deps.auth,
+    c.req.raw.headers,
+    libraryId,
+  );
+  c.set("actor", s?.actor ?? null);
+  c.set("sessionId", s?.sessionId ?? null);
   await next();
 };
 
-/** Forget the cached library id (after a reset in tests). */
-export function clearLibraryCache() {
-  libraryIds.clear();
-}
+export { clearLibraryCache };
 
 export function requireActor(c: C): Actor {
   const actor = c.get("actor");
