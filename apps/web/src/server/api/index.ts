@@ -1,4 +1,5 @@
 // Builds the API once per server instance from the environment. Server-only.
+import { CircuitBreaker, providersFromEnv } from "@kosha/ai";
 import { getServices } from "../services";
 import { API_BASE, createApi } from "./app";
 import { problemResponse } from "./problem";
@@ -44,6 +45,11 @@ export function getApiHandler(): Handler {
       rateLimiter: new MemoryRateLimiter(),
       demoMode: config.demoMode,
       demoWritesPerDay: config.demoWritesPerDay,
+      librarian: {
+        providers: providersFromEnv(process.env),
+        breaker: new CircuitBreaker(),
+      },
+      aiTurnsPerDay: config.aiTurnsPerDay,
       librarySlug: config.librarySlug,
       trustedOrigins: config.trustedOrigins,
       cronSecret: config.cronSecret,

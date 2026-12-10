@@ -1,5 +1,6 @@
 // The real API (Hono + Better Auth) over PGlite with the demo seed.
 import { randomBytes } from "node:crypto";
+import { CircuitBreaker } from "@kosha/ai";
 import { type Db, startOfLocalDay } from "@kosha/core";
 import { DEMO_ANCHOR, DEMO_TIMEZONE, seedDemo } from "@kosha/core/demo";
 import { createTestCirculationDb } from "@kosha/db/testing";
@@ -38,6 +39,8 @@ export async function apiHarness(overrides: Partial<ApiDeps> = {}) {
     rateLimiter: noRateLimit,
     demoMode: true,
     demoWritesPerDay: 50,
+    librarian: { providers: [], breaker: new CircuitBreaker() },
+    aiTurnsPerDay: 50,
     librarySlug: "central",
     trustedOrigins: [ORIGIN],
     cronSecret: undefined,

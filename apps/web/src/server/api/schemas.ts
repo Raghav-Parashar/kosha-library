@@ -289,3 +289,36 @@ export const SessionInfo = z
       .nullable(),
   })
   .openapi("Session");
+
+export const ChatBody = z
+  .object({
+    message: z.string().trim().min(1).max(500),
+    history: z
+      .array(
+        z.object({
+          role: z.enum(["member", "librarian"]),
+          text: z.string().max(1000),
+        }),
+      )
+      .max(6)
+      .optional(),
+    /** Guided demo questions ask for the template answer. */
+    mode: z.enum(["live", "template"]).optional(),
+  })
+  .openapi("ChatBody");
+
+export const ConfirmResult = z
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("hold"), hold: Hold }),
+    z.object({ kind: z.literal("renew"), loan: Loan }),
+  ])
+  .openapi("ConfirmResult");
+
+export const AiAction = z
+  .object({
+    id: Uuid,
+    kind: z.enum(["hold", "renew"]),
+    status: z.enum(["pending", "confirmed", "cancelled", "expired"]),
+    expiresAt: z.string(),
+  })
+  .openapi("AiAction");

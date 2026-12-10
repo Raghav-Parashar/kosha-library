@@ -12,6 +12,7 @@ export interface ServerConfig {
   /** Demo persona sign-in. On by default outside production; set KOSHA_DEMO_MODE to override. */
   demoMode: boolean;
   demoWritesPerDay: number;
+  aiTurnsPerDay: number;
   librarySlug: string;
   cronSecret: string | undefined;
   production: boolean;
@@ -36,6 +37,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     ],
     demoMode: demo === undefined ? !production : demo === "true",
     demoWritesPerDay: Number(env.KOSHA_DEMO_WRITES_PER_DAY) || 20,
+    aiTurnsPerDay: Number(env.KOSHA_AI_TURNS_PER_DAY) || 30,
     librarySlug: env.KOSHA_LIBRARY_SLUG || "central",
     cronSecret: env.CRON_SECRET || undefined,
     production,

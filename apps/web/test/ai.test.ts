@@ -1,0 +1,210 @@
+import { CircuitBreaker } from "@kosha/ai";
+import { rateLimited, scriptedModel } from "@kosha/ai/testing";
+import { aiAction, member, user } from "@kosha/db";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemoryRateLimiter } from "@/server/api/rate-limit";
+import { apiHarness } from "./harness";
+import { parseSse } from "./sse";
+
+let h: Awaited<ReturnType<typeof apiHarness>>;
+let aisha: string;
+let ravi: string;
+beforeAll(async () => {
+  h = await apiHarness();
+  aisha = (await h.signIn("aisha")).cookie;
+  ravi = (await h.signIn("ravi")).cookie;
+});
+afterAll(async () => {
+  await h.close();
+});
+
+async function ask(
+  harness: typeof h,
+  cookie: string | undefined,
+  message: string,
+  mode?: "template",
+) {
+  const r = await harness.call("POST", "/ai/chat", {
+    cookie,
+    body: { message, ...(mode ? { mode } : {}) },
+  });
+  return { ...r, events: r.status === 200 ? parseSse(r.json as string) : [] };
+}
+
+describe("POST /ai/chat", () => {
+  it("needs a session", async () => {
+    const r = await ask(h, undefined, "hello");
+    expect(r.status).toBe(401);
+  });
+
+  it("streams a template turn in order", async () => {
+    const r = await ask(h, aisha, "Can I reserve Klara and the Sun?");
+    expect(r.res.headers.get("content-type")).toContain("text/event-stream");
+    expect(r.events.map((e) => e.event)).toEqual([
+      "intent",
+      "cards",
+      "text",
+      "proposal",
+      "done",
+    ]);
+    expect(r.events.at(-1)?.data).toEqual({ type: "done", source: "template" });
+    expect(r.events[1]?.data.items[0]).toMatchObject({
+      title: "Klara and the Sun",
+      callNumber: expect.any(String),
+    });
+  });
+
+  it("is in the OpenAPI document", async () => {
+    const r = await h.call("GET", "/openapi.json");
+    expect(Object.keys(r.json.paths)).toEqual(
+      expect.arrayContaining([
+        "/api/v1/ai/chat",
+        "/api/v1/ai/actions/{id}/confirm",
+        "/api/v1/ai/actions/{id}/cancel",
+      ]),
+    );
+  });
+});
+
+describe("confirming a proposal", () => {
+  it("places the hold only on the member's confirm, once", async () => {
+    const r = await ask(h, aisha, "Can I reserve Klara and the Sun?");
+    const actionId = r.events.find((e) => e.event === "proposal")?.data.proposal
+      .actionId as string;
+
+    const theirs = await h.call("POST", `/ai/actions/${actionId}/confirm`, {
+      cookie: ravi,
+    });
+    expect(theirs.status).toBe(404);
+
+    const ok = await h.call("POST", `/ai/actions/${actionId}/confirm`, {
+      cookie: aisha,
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.json).toMatchObject({
+      kind: "hold",
+      hold: { status: expect.any(String) },
+    });
+
+    const again = await h.call("POST", `/ai/actions/${actionId}/confirm`, {
+      cookie: aisha,
+    });
+    expect(again.status).toBe(409);
+    expect(again.json.code).toBe("action_not_pending");
+  });
+
+  it("cancels", async () => {
+    const r = await ask(h, aisha, "Place a hold on The Psychology of Money");
+    const actionId = r.events.find((e) => e.event === "proposal")?.data.proposal
+      .actionId as string;
+    const c = await h.call("POST", `/ai/actions/${actionId}/cancel`, {
+      cookie: aisha,
+    });
+    expect(c.status).toBe(200);
+    expect(c.json.status).toBe("cancelled");
+    const [row] = await h.db
+      .select()
+      .from(aiAction)
+      .where(eq(aiAction.id, actionId));
+    expect(row?.status).toBe("cancelled");
+  });
+});
+
+describe("with a model", () => {
+  it("streams the model's answer and keeps every member detail out of the prompt", async () => {
+    const { model, prompts } = scriptedModel([
+      { tools: [{ name: "my_loans", input: {} }] },
+      { text: "[[work:kosha:godaan]] is due soon." },
+    ]);
+    const m = await apiHarness({
+      librarian: {
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+      },
+    });
+    try {
+      const cookie = (await m.signIn("aisha")).cookie;
+      const r = await ask(m, cookie, "What's due this week?");
+      expect(r.events.at(-1)?.data).toEqual({ type: "done", source: "groq" });
+      const [me] = await m.db
+        .select()
+        .from(member)
+        .where(eq(member.userId, "demo-aisha"));
+      const [u] = await m.db
+        .select()
+        .from(user)
+        .where(eq(user.id, "demo-aisha"));
+      const sent = JSON.stringify(prompts);
+      for (const secret of [
+        me?.displayName,
+        me?.id,
+        u?.email,
+        u?.id,
+        "Aisha",
+      ]) {
+        expect(secret).toBeTruthy();
+        expect(sent).not.toContain(secret as string);
+      }
+    } finally {
+      await m.close();
+    }
+  });
+
+  it("answers from the template when Groq is rate limited", async () => {
+    const { model } = scriptedModel([], { throwOnCall: rateLimited() });
+    const m = await apiHarness({
+      librarian: {
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+      },
+    });
+    try {
+      const cookie = (await m.signIn("aisha")).cookie;
+      const r = await ask(m, cookie, "Do you have Godaan?");
+      expect(r.events.at(-1)?.data).toEqual({
+        type: "done",
+        source: "template",
+      });
+    } finally {
+      await m.close();
+    }
+  });
+
+  it("answers from the template once the daily AI budget is spent", async () => {
+    const { model, prompts } = scriptedModel([{ text: "From the model." }]);
+    const m = await apiHarness({
+      aiTurnsPerDay: 1,
+      librarian: {
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+      },
+    });
+    try {
+      const cookie = (await m.signIn("aisha")).cookie;
+      expect((await ask(m, cookie, "hello")).events.at(-1)?.data.source).toBe(
+        "groq",
+      );
+      expect((await ask(m, cookie, "hello")).events.at(-1)?.data.source).toBe(
+        "template",
+      );
+      expect(prompts).toHaveLength(1);
+    } finally {
+      await m.close();
+    }
+  });
+});
+
+describe("limits", () => {
+  it("allows 10 asks a minute per user", async () => {
+    const m = await apiHarness({ rateLimiter: new MemoryRateLimiter() });
+    try {
+      const cookie = (await m.signIn("aisha")).cookie;
+      for (let i = 0; i < 10; i++)
+        expect((await ask(m, cookie, "hello", "template")).status).toBe(200);
+      expect((await ask(m, cookie, "hello", "template")).status).toBe(429);
+    } finally {
+      await m.close();
+    }
+  });
+});

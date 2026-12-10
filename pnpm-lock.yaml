@@ -20,6 +20,9 @@ importers:
       '@hono/zod-openapi':
         specifier: 1.6.4
         version: 1.6.4(hono@4.13.23)(zod@4.6.7)
+      '@kosha/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@kosha/core':
         specifier: workspace:*
         version: link:../../packages/core

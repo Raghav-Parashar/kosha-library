@@ -66,5 +66,6 @@ export const RULES = {
   search: { limit: 60, windowMs: 60_000 },
   signIn: { limit: 10, windowMs: 60_000 },
   write: { limit: 30, windowMs: 60_000 },
+  ai: { limit: 10, windowMs: 60_000 },
   read: { limit: 300, windowMs: 60_000 },
 } as const;

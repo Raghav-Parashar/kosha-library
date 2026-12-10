@@ -8,6 +8,7 @@ import {
   problemFrom,
   problemResponse,
 } from "./problem";
+import { registerAi } from "./routes/ai";
 import { registerCatalog } from "./routes/catalog";
 import { registerCirculation } from "./routes/circulation";
 import { registerReports } from "./routes/reports";
@@ -76,6 +77,7 @@ export function createApi(deps: ApiDeps): App {
   registerCatalog(app);
   registerCirculation(app);
   registerReports(app);
+  registerAi(app);
 
   app.notFound((c) =>
     problemResponse({
