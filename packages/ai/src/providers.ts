@@ -11,8 +11,10 @@ export interface ProviderEntry {
 
 export const DEFAULT_MODELS = {
   claude: "claude-haiku-5-5",
-  // Groq free tier, tool calling. Checked against console.groq.com/docs/models on 2026-12-10 (unverified; check before release).
-  groq: "llama-3.3-70b-versatile",
+  // Groq free tier, tool calling. Listed by GET /openai/v1/models for the project key on
+  // 2026-12-10; tool calling and first text in ~0.7 s. openai/gpt-oss-120b made four tool calls
+  // and returned no text in the same trial. Override with KOSHA_GROQ_MODEL.
+  groq: "qwen/qwen3.8-27b",
 } as const;
 
 export function providersFromEnv(

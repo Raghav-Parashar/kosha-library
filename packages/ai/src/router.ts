@@ -29,7 +29,7 @@ const RULES: [Intent, RegExp][] = [
 ];
 
 const LEAD = new Set(
-  "please kosha hi hey can could would will you i i'd id want like to me a an any some is are there do does have has got find search for looking show get place put hold holds on reserve renew extend recommend suggest something anything books book copy copies of similar what should read if liked loved enjoyed about by how long the wait waiting is".split(
+  "please kosha my hi hey can could would will you i i'd id want like to me a an any some is are there do does have has got find search for looking show get place put hold holds on reserve renew extend recommend suggest something anything books book copy copies of similar what should read if liked loved enjoyed about by how long the wait waiting is".split(
     " ",
   ),
 );
@@ -40,8 +40,15 @@ const TRAIL = new Set(
 );
 // "the" is in LEAD only as part of "the wait"/"the shelf"; keep a title's own leading "The".
 const KEEP_LEADING_THE = /^(the)\s+(?!wait|shelf)/i;
+// "… for my 12 year old cousin": who the book is for is not part of what to look up.
+const PURPOSE = /\s+for\s+(my|a|an|his|her|our|their|your|the)\b.*$/i;
 
 function trimQuery(message: string): string {
+  // If the cut leaves nothing ("Is there a wait for the …"), the "for" was not a purpose clause.
+  return trimWords(message.replace(PURPOSE, "")) || trimWords(message);
+}
+
+function trimWords(message: string): string {
   const words = message
     .replace(/[?!.,"“”]+/g, " ")
     .split(/\s+/)
