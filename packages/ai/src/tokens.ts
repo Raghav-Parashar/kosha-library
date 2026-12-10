@@ -48,8 +48,15 @@ export class TokenFilter {
 
   private safeCut(s: string): number {
     const open = s.lastIndexOf("[[");
-    if (open === -1) return s.endsWith("[") ? s.length - 1 : s.length;
-    if (s.indexOf("]]", open) !== -1) return s.length;
-    return s.length - open > MAX_PENDING ? s.length : open;
+    // An unclosed [[ is held back until it closes or grows past MAX_PENDING.
+    if (
+      open !== -1 &&
+      s.indexOf("]]", open) === -1 &&
+      s.length - open <= MAX_PENDING
+    ) {
+      return open;
+    }
+    // A trailing [ may begin a token in the next chunk, whatever came before it.
+    return s.endsWith("[") ? s.length - 1 : s.length;
   }
 }

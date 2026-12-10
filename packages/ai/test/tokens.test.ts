@@ -53,6 +53,13 @@ describe("work tokens", () => {
     expect(f.push("b]")).toBe("[b]");
   });
 
+  it("holds back a trailing [ even after a complete token, so an unknown token cannot leak", () => {
+    const f = new TokenFilter(() => allowed);
+    expect(f.push("See [[work:OL123W]] [")).toBe("See [[work:OL123W]] ");
+    expect(f.push("[work:OL999W]]")).toBe("");
+    expect(f.flush()).toBe("");
+  });
+
   it("releases an unclosed [[ after 140 characters", () => {
     const f = new TokenFilter(() => allowed);
     expect(f.push(`[[${"x".repeat(150)}`)).toBe(`[[${"x".repeat(150)}`);
