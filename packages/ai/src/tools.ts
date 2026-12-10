@@ -74,21 +74,9 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
           ),
         ),
     }),
-    get_work: tool({
-      description: "Subjects and description of one book.",
-      inputSchema: WorkIdInput,
-      execute: ({ workId }) =>
-        guard("get_work", async () => {
-          const d = await tools.getWork(workId);
-          if (!d) return { error: "This library doesn't hold that book." };
-          const [base] = remember([d.card]);
-          return {
-            ...base,
-            subjects: d.subjects.slice(0, 8).map((s) => cleanText(s, 80)),
-            description: cleanText(d.description, LIMITS.description),
-          };
-        }),
-    }),
+    // get_work comes back once the Open Library pipeline fills the discovery data (subjects and
+    // descriptions); until then it only spent tokens. LibrarianTools.getWork stays for
+    // check_availability.
     check_availability: tool({
       description: "Copies on the shelf and the wait for a new hold.",
       inputSchema: WorkIdInput,

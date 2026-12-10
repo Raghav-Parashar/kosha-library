@@ -43,9 +43,14 @@ const KEEP_LEADING_THE = /^(the)\s+(?!wait|shelf)/i;
 // "… for my 12 year old cousin": who the book is for is not part of what to look up.
 const PURPOSE = /\s+for\s+(my|a|an|his|her|our|their|your|the)\b.*$/i;
 
+// Sentences end at ? or !, or at a full stop after a word of three or more letters (not an initial,
+// "Mr." or "Mrs.") when the next word starts with a capital.
+const SENTENCE =
+  /(?<=[?!])\s+|(?<=\b(?!(?:Mrs|Mme|Prof|Rev|Vol|Gen|Col|Sgt|Capt)\.)[A-Za-z]{3,}\.)\s+(?=[A-Z])/;
+
 /** The query comes from the first sentence that leaves one ("Is X available? Can you hold it?"). */
 function trimQuery(message: string): string {
-  for (const sentence of message.split(/(?<=[.?!])\s+/)) {
+  for (const sentence of message.split(SENTENCE)) {
     // If the cut leaves nothing ("Is there a wait for the …"), the "for" was not a purpose clause.
     const query =
       trimWords(sentence.replace(PURPOSE, "")) || trimWords(sentence);

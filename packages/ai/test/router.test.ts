@@ -34,6 +34,13 @@ describe("routeMessage", () => {
       "Klara and the Sun",
     ],
     ["Do you have Godaan? I need it for class.", "find", "Godaan"],
+    ["books by J. K. Rowling", "find", "J K Rowling"],
+    [
+      "Is Mr. Penumbra's 24-Hour Bookstore available?",
+      "availability",
+      "Mr Penumbra's 24-Hour Bookstore",
+    ],
+    ["Do you have Mrs. Dalloway?", "find", "Mrs Dalloway"],
   ] as const)("%s → %s (%s)", (message, intent, query) => {
     expect(routeMessage(message)).toEqual({ intent, query });
   });

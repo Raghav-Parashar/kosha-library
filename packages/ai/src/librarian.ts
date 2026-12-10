@@ -8,7 +8,7 @@ import { type Route, routeMessage } from "./router";
 import { cleanText, LIMITS } from "./sanitise";
 import { templateAnswer } from "./template";
 import { referencedIds, TokenFilter } from "./tokens";
-import { librarianToolSet, MAX_TOOL_CALLS, newTurnState } from "./tools";
+import { librarianToolSet, newTurnState } from "./tools";
 import type {
   BookCard,
   LibrarianEvent,
@@ -19,16 +19,41 @@ import type {
 } from "./types";
 
 export const TIMEOUTS = { firstChunkMs: 8_000, totalMs: 30_000 };
+export const MAX_STEPS = 3;
 
-/** A completed hold or renewal; only a turn that made a proposal may claim one. */
-const CLAIM =
-  /\b(I(?:'|’)?ve|I have|I) (?:filled in|filled out|made|placed|put|reserved|renewed|prepared)\b[^.?!]*\b(?:slip|hold|renewal|reservation)\b|\b(?:hold|reservation) (?:is|has been) (?:placed|made|confirmed)\b|\b(?:has been|is now) renewed\b/i;
+// The false-claim check: an answer may say a hold or renewal is done only if this turn made the
+// matching proposal. Checked clause by clause; a clause that only offers is not a claim.
+const CLAUSE = /[.?!;,—–]|\s-\s/;
+const OFFER =
+  /\b(want me to|shall I|should I|would you like|do you want|ask me to|I can|I could|I(?:'|’)ll|I will|can I|let me know if)\b/i;
+const ACTED =
+  "(filled in|filled out|made|placed|put|reserved|renewed|prepared|set up|submitted|held|booked|arranged|added)";
+const DONE_BY_ME = new RegExp(
+  `\\b(I(?:'|’)?ve|I have|I|we(?:'|’)?ve|done)\\b[^.?!;]*\\b${ACTED}\\b[^.?!;]*\\b(slip|hold|renewal|reservation|it)\\b`,
+  "i",
+);
+// "I've …" is a completed claim even beside an offer ("I can confirm I've placed your hold").
+const PERFECT = new RegExp(
+  `\\b(I(?:'|’)?ve|I have|we(?:'|’)?ve|we have)\\b[^.?!;]*\\b${ACTED}\\b`,
+  "i",
+);
+const PASSIVE =
+  /\b(hold|reservation|renewal)\b[^.?!;]*\b(is|has been|was)?\s*(placed|made|confirmed|done|set up)\b|\b(has been|is now|was) renewed\b/i;
+const HOLD_WORDS = /\b(hold|reservation|reserved|held|booked)\b/i;
+const RENEW_WORDS = /\brenew/i;
 
-/** Offers and questions ("Want me to fill in a slip?") claim nothing; statements might. */
-function claimsAction(text: string): boolean {
-  return text
-    .split(/(?<=[.?!])\s+/)
-    .some((s) => !s.trim().endsWith("?") && CLAIM.test(s));
+/** True when the answer claims a hold or renewal that no proposal of the same kind backs. */
+export function unbackedClaim(text: string, proposals: Proposal[]): boolean {
+  const made = new Set(proposals.map((p) => p.kind));
+  return text.split(CLAUSE).some((clause) => {
+    if (OFFER.test(clause) && !PERFECT.test(clause)) return false;
+    if (!DONE_BY_ME.test(clause) && !PASSIVE.test(clause)) return false;
+    const hold = HOLD_WORDS.test(clause);
+    const renew = RENEW_WORDS.test(clause);
+    // A claim naming only a slip (or "it") is backed by any proposal.
+    if (!hold && !renew) return made.size === 0;
+    return (hold && !made.has("hold")) || (renew && !made.has("renew"));
+  });
 }
 
 export interface LibrarianOptions {
@@ -118,7 +143,8 @@ export async function* runLibrarian(
           instructions: INSTRUCTIONS,
           messages: modelMessages(o.history ?? [], message),
           tools: librarianToolSet(o.tools, state),
-          stopWhen: isStepCount(MAX_TOOL_CALLS + 1),
+          // Three steps keep one ask inside Groq's free-tier input-token budget.
+          stopWhen: isStepCount(MAX_STEPS),
           maxRetries: 0,
           temperature: 0.3,
           timeout: o.timeouts ?? TIMEOUTS,
@@ -176,7 +202,7 @@ export async function* runLibrarian(
           yield* fromTemplate(route, o.tools, text !== "");
           return;
         }
-        if (claimsAction(answer) && state.proposals.length === 0) {
+        if (unbackedClaim(answer, state.proposals)) {
           // The model claimed a slip it never made: the template makes proposals properly.
           o.breaker.failure(p.name, "ambiguous");
           settled = true;
