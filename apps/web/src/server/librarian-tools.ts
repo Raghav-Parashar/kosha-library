@@ -35,12 +35,14 @@ const toCard = (e: EditionSummary): BookCard => ({
 });
 
 /** The edition to hold: one on the shelf if any, else the one with most copies. */
-function bestEdition(editions: EditionSummary[]): EditionSummary {
-  return [...editions].sort(
-    (a, b) =>
-      b.availability.available - a.availability.available ||
-      b.availability.copies - a.availability.copies,
-  )[0] as EditionSummary;
+function bestEdition(editions: EditionSummary[]): EditionSummary | null {
+  return (
+    [...editions].sort(
+      (a, b) =>
+        b.availability.available - a.availability.available ||
+        b.availability.copies - a.availability.copies,
+    )[0] ?? null
+  );
 }
 
 export function librarianToolsFor(
@@ -63,6 +65,7 @@ export function librarianToolsFor(
   async function myLoans(): Promise<LoanLine[]> {
     const page = await listLoans(db, actor, {
       status: "active",
+      memberId: actor.memberId,
       limit: 20,
       now,
     });
@@ -95,7 +98,8 @@ export function librarianToolsFor(
 
     async getWork(workId): Promise<WorkDetail | null> {
       const w = await work_(workId);
-      if (!w) return null;
+      const best = w ? bestEdition(w.editions) : null;
+      if (!w || !best) return null;
       let subjects: string[] = [];
       let description: string | null = null;
       if (discovery) {
@@ -108,14 +112,15 @@ export function librarianToolsFor(
             subjects = d.subjects;
             description = d.description;
           }
-        } catch {
-          // The discovery database is optional.
+        } catch (err) {
+          // The discovery database is optional, but say when it fails.
+          console.warn("[ai] discovery lookup failed", err);
         }
       }
       const wait = w.waitForNewHold;
       return {
         card: {
-          ...toCard(bestEdition(w.editions)),
+          ...toCard(best),
           availability: w.availability,
         },
         subjects,
@@ -134,8 +139,8 @@ export function librarianToolsFor(
 
     async proposeHold(workId): Promise<Proposal> {
       const w = await work_(workId);
-      if (!w) throw new Error("not held here");
-      const e = bestEdition(w.editions);
+      const e = w ? bestEdition(w.editions) : null;
+      if (!w || !e) throw new Error("not held here");
       const p = await createProposal(
         db,
         actor,

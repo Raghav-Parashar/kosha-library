@@ -60,7 +60,9 @@ export function registerAi(app: App) {
       await rateLimit(c, "ai", actor.userId);
       const { message, history, mode } = c.req.valid("json");
       const deps = c.get("deps");
-      const overBudget = await spendAiTurn(c, actor);
+      // The template answer itself has no budget: only live model turns spend one.
+      const live = mode !== "template" && deps.librarian.providers.length > 0;
+      const overBudget = live && (await spendAiTurn(c, actor));
       const tools = librarianToolsFor(
         deps.db,
         actor,
@@ -84,6 +86,7 @@ export function registerAi(app: App) {
             await stream.writeSSE({ event: ev.type, data: JSON.stringify(ev) });
           }
         } catch (err) {
+          if (abort.signal.aborted) return; // the client is gone
           console.error("[ai]", err);
           await stream.writeSSE({
             event: "error",

@@ -171,6 +171,56 @@ describe("with a model", () => {
     }
   });
 
+  it("gives staff only their own loans, never the library's", async () => {
+    const { model, prompts } = scriptedModel([
+      { tools: [{ name: "my_loans", input: {} }] },
+      { text: "Nothing due." },
+    ]);
+    const m = await apiHarness({
+      librarian: {
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+      },
+    });
+    try {
+      const cookie = (await m.signIn("ravi")).cookie;
+      const a = await m.signIn("aisha");
+      const theirs = await m.call("GET", "/loans?status=active", {
+        cookie: a.cookie,
+      });
+      const titles = theirs.json.items.map(
+        (l: { edition: { title: string } }) => l.edition.title,
+      );
+      expect(titles.length).toBeGreaterThan(0);
+      await ask(m, cookie, "What's due this week?");
+      const sent = JSON.stringify(prompts);
+      expect(sent).toContain("my_loans");
+      for (const t of titles) expect(sent).not.toContain(t);
+    } finally {
+      await m.close();
+    }
+  });
+
+  it("template-mode asks cost no AI budget", async () => {
+    const { model } = scriptedModel([{ text: "From the model." }]);
+    const m = await apiHarness({
+      aiTurnsPerDay: 1,
+      librarian: {
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+      },
+    });
+    try {
+      const cookie = (await m.signIn("aisha")).cookie;
+      await ask(m, cookie, "hello", "template");
+      expect((await ask(m, cookie, "hello")).events.at(-1)?.data.source).toBe(
+        "groq",
+      );
+    } finally {
+      await m.close();
+    }
+  });
+
   it("answers from the template once the daily AI budget is spent", async () => {
     const { model, prompts } = scriptedModel([{ text: "From the model." }]);
     const m = await apiHarness({
