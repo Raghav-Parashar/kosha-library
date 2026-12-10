@@ -114,7 +114,16 @@ export async function* runLibrarian(
           text += tail;
           yield { type: "text", delta: tail };
         }
-        if (!text.trim()) throw new Error("empty answer");
+        if (!text.trim()) {
+          // No verdict on the provider: fall back to the template without counting a fault.
+          o.breaker.release(p.name);
+          settled = true;
+          if (text) {
+            yield* fromTemplate(route, o.tools, true);
+            return;
+          }
+          continue;
+        }
         o.breaker.success(p.name);
         settled = true;
         const ids = new Set(referencedIds(text));
@@ -124,7 +133,7 @@ export async function* runLibrarian(
         yield* finish(cards, state.proposals, p.name);
         return;
       } catch {
-        // Any provider error pauses it for the cool-off, whatever the status.
+        // A provider fault counts toward opening the breaker, whatever the status.
         o.breaker.failure(p.name);
         settled = true;
         if (text) {
