@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { formatDay, templateAnswer } from "../src/template";
+import { fakeTools, KLARA, ROBOT } from "./fakes";
+
+describe("templateAnswer", () => {
+  it("find: lists what the catalogue holds and what is on the shelf", async () => {
+    const { tools } = fakeTools();
+    const r = await templateAnswer(
+      { intent: "find", query: "the wild robot" },
+      tools,
+    );
+    expect(r.text).toBe(
+      "Here’s what the catalogue holds for “the wild robot”: [[work:kosha:the-wild-robot]]. [[work:kosha:the-wild-robot]] is on the shelf now.",
+    );
+    expect(r.cards).toEqual([ROBOT]);
+    expect(r.proposals).toEqual([]);
+  });
+
+  it("not found: says so plainly", async () => {
+    const { tools } = fakeTools();
+    const r = await templateAnswer({ intent: "find", query: "ikigai" }, tools);
+    expect(r.text).toBe(
+      "Nothing in the catalogue matches “ikigai” yet. Searches like this are shown to the librarians when they decide what to buy.",
+    );
+    expect(r.cards).toEqual([]);
+  });
+
+  it("availability: gives the true count, or the wait as an estimate", async () => {
+    const { tools } = fakeTools();
+    const r = await templateAnswer(
+      { intent: "availability", query: "klara" },
+      tools,
+    );
+    expect(r.text).toBe(
+      "All 2 copies of [[work:kosha:klara-and-the-sun]] are out, with 3 waiting. A new hold would wait about 9–16 days (demo estimate). I’ve filled in a hold slip if you want to join the queue.",
+    );
+    expect(r.proposals).toHaveLength(1);
+    expect(r.cards).toEqual([KLARA]);
+  });
+
+  it("hold: proposes a slip and never claims it is placed", async () => {
+    const { tools, calls } = fakeTools();
+    const r = await templateAnswer({ intent: "hold", query: "klara" }, tools);
+    expect(calls).toContain("hold:kosha:klara-and-the-sun");
+    expect(r.proposals[0]?.kind).toBe("hold");
+    expect(r.text).not.toMatch(/placed/i);
+    expect(r.text).toContain("Stamp it");
+  });
+
+  it("my_loans: lists loans by due date", async () => {
+    const { tools } = fakeTools();
+    const r = await templateAnswer({ intent: "my_loans", query: "" }, tools);
+    expect(r.text).toBe(
+      "You have 2 books out. [[work:kosha:godaan]] is due 10 Dec. [[work:kosha:clean-code]] is due 13 Dec.",
+    );
+    expect(r.cards.map((c) => c.workId)).toEqual([
+      "kosha:godaan",
+      "kosha:clean-code",
+    ]);
+  });
+
+  it("renew: picks the named loan and proposes a renewal slip", async () => {
+    const { tools, calls } = fakeTools();
+    const r = await templateAnswer(
+      { intent: "renew", query: "Clean Code" },
+      tools,
+    );
+    expect(calls).toContain("renew:L2");
+    expect(r.proposals[0]?.kind).toBe("renew");
+  });
+
+  it("general: explains what it can do", async () => {
+    const { tools } = fakeTools();
+    const r = await templateAnswer({ intent: "general", query: "" }, tools);
+    expect(r.text).toBe(
+      "Ask me for a book by title, author or subject, about what you have out, or to hold or renew a book.",
+    );
+  });
+
+  it("an empty lookup answers like general and never searches", async () => {
+    const { tools, calls } = fakeTools();
+    const r = await templateAnswer(
+      { intent: "availability", query: "" },
+      tools,
+    );
+    expect(calls).toEqual([]);
+    expect(r.text).toMatch(/^Ask me for a book/);
+  });
+
+  it("formats local dates", () => {
+    expect(formatDay("2026-12-10")).toBe("10 Dec");
+  });
+});
