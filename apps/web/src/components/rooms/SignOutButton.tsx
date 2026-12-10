@@ -16,7 +16,7 @@ export function SignOutButton() {
         );
         window.location.assign("/");
       }}
-      className="min-h-9 rounded-control border border-ink/20 bg-transparent px-3 font-medium text-[14px] text-ink"
+      className="min-h-11 whitespace-nowrap rounded-control border border-ink/20 bg-transparent px-2.5 font-medium sm:min-h-9 sm:px-3 text-[14px] text-ink"
     >
       {busy ? "Signing out…" : "Sign out"}
     </button>
