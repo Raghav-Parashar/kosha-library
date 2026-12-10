@@ -1,0 +1,171 @@
+# Search and Ask Kosha — step design
+
+Status: approved in conversation on 2026-12-10. This is the build step for the **Search and Ask Kosha (पूछिए)** room. It refines the system design ([2026-12-09-kosha-library-design.md](2026-12-09-kosha-library-design.md) §6–8) for this step only.
+
+The UI is governed by [docs/DESIGN.md](../../DESIGN.md) §4 "Search and Ask Kosha", and the motion values come from [docs/design/motion-catalogue.md](../../design/motion-catalogue.md) "Enquiry desk".
+
+## 1. Scope
+
+**In this step:**
+- the enquiry-desk room at `/ask`;
+- the first version of `packages/ai`: the provider chain, the librarian agent, the template fallback and the guardrails;
+- the AI endpoints;
+- proposals confirmed by a person.
+
+**Search** stays as it is today: keyword plus trigram over the library's editions (`searchCatalog` in core).
+
+**Deferred until the Open Library / embedding pipeline exists:**
+- semantic search and reciprocal-rank fusion;
+- the `similar_works` tool;
+- the answer cache;
+- promptfoo evals (hardening phase).
+
+`searchCatalog` keeps one seam, a `rank` stage, where vector results join later. Nothing else in this step depends on vectors.
+
+**Providers:**
+- Claude goes first, only when `ANTHROPIC_API_KEY` is set.
+- Groq follows when `GROQ_API_KEY` is set.
+- The fixed template always comes last.
+- Gemini, Workers AI and Ollama are left out for now; each can be added later as one more entry in the registry.
+
+## 2. The interaction
+
+The room has one field: the brass label holder on the card drawer.
+- **Typing searches.** Catalogue cards update per keystroke, debounced 150 ms, from `GET /api/v1/search`. No AI is involved.
+- **Enter asks the librarian.** The answer streams onto the sheet beside the drawer. Asking needs a signed-in member. A signed-out visitor can search, and the sheet offers persona sign-in.
+- **Guided demo questions.** Three or four chips under the holder. Choosing one types it into the holder at 24 ms per character, then asks. They are answered from the template, so they are instant and use no model quota.
+- **Labelling.** Every librarian answer is marked as AI. A template answer is labelled as such ("Kosha's quick answer"), so a fixed reply never poses as a model's.
+
+## 3. `packages/ai`
+
+`packages/ai` is framework-free:
+- It does not import `@kosha/db` or Next.
+- It talks to the library only through a `LibrarianTools` interface, which the web server implements with `@kosha/core` and the session's actor.
+
+Units:
+
+| File | Does |
+|---|---|
+| `providers.ts` | Vercel AI SDK provider registry: Claude (if a key is set), then Groq (if a key is set). Exposes the ordered chain read from env. |
+| `breaker.ts` | A circuit breaker per provider. It opens for 60 s after a 429, a 5xx or a timeout, then lets one trial call through (half-open). In memory, per server instance. |
+| `router.ts` | Rules-only intent routing: `find`, `recommend`, `my_loans`, `availability`, `hold`, `renew`, `general`. It returns the intent, its confidence and the extracted query. No model is used. |
+| `tools.ts` | The tool definitions given to the model, with zod input schemas: `search_catalog`, `get_work`, `check_availability`, `my_loans`, `propose_hold` and `propose_renewal`. No tool takes a user or member id. |
+| `sanitise.ts` | Treats book metadata as untrusted. It strips HTML and zero-width or control characters and caps fields (description 1,200 characters, title 300). Tool results are wrapped in delimited blocks. |
+| `prompt.ts` | The system prompt and the allow-list that builds model input. No names, emails or member ids reach a model. `my_loans` passes only titles, due dates and renewability, with a per-turn reference (`L1`, `L2`…) that the server maps back to the loan id; `propose_renewal` takes that reference. Client-sent history is the member's own text and is sanitised like any other input. |
+| `tokens.ts` | Parses `[[work:<id>]]` tokens, where ids look like `OL…W` or `kosha:<slug>`. Drops any token whose id did not come from a tool result in the same turn. |
+| `template.ts` | The deterministic answer: it runs the same tools for the routed intent and fills fixed wording. It is the same shape as a model answer: text with tokens, cards and proposals. |
+| `librarian.ts` | Runs one turn. It routes, then tries each provider in the chain: tools with at most 4 calls, an 8 s timeout to the first token and 30 s in total. If no provider answers, it falls back to the template. Output is an async stream of events (§4). |
+
+**Decisions:**
+- **When the model fails.** If a provider fails before its first text token, the next provider is tried. If it fails after text has started, the turn ends with the template's text replacing what was shown, and the event says so.
+- **Cards come from tools, not the model.** The cards for a turn are the works returned by the tool calls that the final text references. Unreferenced tool results don't become cards. The template references all of its own results.
+- **Proposals stay pending.** `propose_hold` and `propose_renewal` call back into `LibrarianTools`, which writes a pending `ai_action` and returns its id plus the slip data. The model only ever sees the id and a summary. Nothing changes state until a person confirms.
+- **Dependencies:** `ai` (AI SDK core), `@ai-sdk/groq`, `@ai-sdk/anthropic` and `zod`. Exact versions are checked against current docs when the plan is written.
+
+## 4. API
+
+**`POST /api/v1/ai/chat`**
+- Signed in only. Body `{ message: string (1–500), history?: {role, text}[] (last 6 turns, each ≤ 1,000) }`.
+- Responds with `text/event-stream`.
+- Events, in order:
+  1. `intent`: `{ intent }`;
+  2. `cards`: `{ items: EditionSummary[] }`, which may repeat as tools return;
+  3. `text`: `{ delta }`, repeated;
+  4. `proposal`: `{ actionId, kind, slip }`, one per proposal;
+  5. `replace`: `{ text }`, sent only when a model failed mid-stream and the template took over;
+  6. `done`: `{ source: "claude" | "groq" | "template" }`.
+- Errors before the stream starts are `problem+json`. Errors after it starts come as an `error` event followed by `done`.
+
+**`POST /api/v1/ai/actions/{id}/confirm`** and **`/cancel`**
+- Signed in.
+- Confirm runs `placeHold` or `renewLoan` from core with the **session's** actor.
+- The `ai_action` must belong to that actor's member, or the answer is `not_found` so that ids don't leak.
+- It must be `pending` and not past `expires_at` (30 minutes after creation).
+- `Idempotency-Key` is accepted: a retry returns the first result.
+- Confirming an action that is already confirmed returns `409 action_not_pending`.
+- Confirm counts against the demo write cap like any other write.
+
+**Limits**
+- A new rate-limit bucket `ai`: 10 asks a minute per user.
+- A daily AI budget per persona session (`KOSHA_AI_TURNS_PER_DAY`, default 30). It is stored as a new `ai_turns` column on `demo_quota`. Past the budget, the turn is answered by the template rather than refused.
+- The template answer itself has no budget.
+
+**Core**
+- A new `proposals.ts` holds `createProposal`, `confirmProposal`, `cancelProposal` and lazy expiry. Every one of them takes the `Actor`.
+- Every confirmation and cancellation is written to `audit_log`.
+
+## 5. The room (`/ask`)
+
+Room tokens: bg `#3A2A1C`, paper `#F7EEDB`, ink `#1C1A17`, accent `#B8913A`. The mood is warm oak, quiet help. Before building, port the enquiry desk from the reference artifact (https://claude.ai/artifact/91WeeiLhZnUYfU51BK3E33).
+
+- **Layout at 1440 px:** two columns. On the left, the card drawer with the brass holder and the catalogue cards. On the right, the librarian's sheet with the pocket count.
+- **Layout at 390 px:** one column: the holder, then the cards, then the sheet. The phone Ask room comes later and is a separate design.
+- **Catalogue card:**
+  - a ruled card with a red top line;
+  - the call number and ISBN in IBM Plex Mono;
+  - title and author;
+  - an `AvailabilityLabel` (status dot plus word, with the true count and the wait);
+  - the whole card is a button with the full title, which links to the Book page once that exists.
+- **Librarian sheet:**
+  - `LibrarianMessage`: Caslon italic, AI-marked, `aria-live="polite"` and `aria-busy` while streaming;
+  - `[[work:…]]` tokens render as inline book references, using data from the `cards` events;
+  - each proposal renders as a `ProposedAction` hold slip with Confirm and Not now.
+- **Motion,** with exact values in `motion.ts`, added from the catalogue:
+  - **Riffle:** opacity 0, `translateY(26px) rotate(−1deg)` to rest, 500 ms with `arrive`, k × 90 ms stagger, at most 8 cards.
+  - **Hover:** cards lift on hover and focus.
+  - **Voice:** the answer starts 400 ms after the cards. A live answer streams at the model's pace; a template answer is paced at 55 ms per word.
+  - **Reorder:** FLIP.
+  - **Confirm:** the stamp (480 ms); then, at +700 ms, the slip slides into the pocket (600 ms with `turn`); then the count ticks up.
+  - **Reduced motion:** final states only, with text shown at once.
+- **Keyboard:** the holder takes focus first. Enter asks, arrow keys move through the cards, and Confirm and Not now are buttons. Every borrow action works by keyboard.
+- **No AI on first view.** The page prerenders its shell. Opening `/ask?q=…` shows search results only and does not ask the librarian.
+- **Navigation:** add the room to `MemberHeader`.
+
+## 6. Error handling
+
+| Case | Behaviour |
+|---|---|
+| No provider key set | The template answers every ask, and `done.source` is `template`. |
+| Groq returns 429 or 5xx, or times out | The breaker opens and the next provider in the chain (or the template) answers. The user sees an answer either way. |
+| The model names a work no tool returned | The validator removes the token from the text; no card is shown for it. |
+| The model attempts a state change | Not possible: the only write tools are `propose_*`, and those write pending rows. |
+| Confirm fails a core rule (hold limit, already borrowed and so on) | The slip shows core's problem message, it is not stamped, and the action stays pending until it expires. |
+| Discovery database unavailable | No effect: this step reads only the circulation database. |
+
+## 7. Testing
+
+**`packages/ai`** (Vitest with the AI SDK's mock language model):
+- the router's intent table;
+- the token validator, including injected and unknown ids;
+- the prompt allow-list: no member name or email in any prompt;
+- sanitising, including HTML and zero-width injection in a description;
+- the 4-tool cap;
+- the fallback order when a provider fails or times out before and after its first token;
+- the template's output for each intent.
+
+**Core** (PGlite):
+- create, confirm and cancel;
+- another member's action answers `not_found`;
+- expired actions;
+- confirming twice;
+- confirm respects hold limits;
+- audit rows are written.
+
+**API:**
+- SSE event order for a template turn;
+- the auth requirements;
+- the `ai` rate limit;
+- falling back to the template once the budget is used up.
+
+**UI:**
+- screenshots at 1440 px and 390 px saved to `docs/screenshots/step-5-ask/`;
+- a reduced-motion pass (with `matchMedia` stubbed);
+- a keyboard-only pass: search, ask, confirm a hold.
+
+## 8. Done when
+
+- Typing in the holder riffles catalogue cards from the index, with call numbers and status words.
+- Enter streams the librarian's answer. With no keys it comes from the template, and with `GROQ_API_KEY` it comes from Groq. Both are marked as AI.
+- Every hold or renewal the AI suggests is a slip that a person confirms. Confirming stamps the slip and files it into the pocket, and the hold shows on Home.
+- No member name, email or id appears in any model prompt (tested).
+- `pnpm lint`, `pnpm typecheck` and `pnpm test` pass.
