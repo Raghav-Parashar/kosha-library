@@ -1,11 +1,12 @@
 // LibrarianTools bound to one actor for one turn. Server-only. Every read and proposal goes
 // through @kosha/core with the session's actor; loans are named to the model only by ref.
-import type {
-  BookCard,
-  LibrarianTools,
-  LoanLine,
-  Proposal,
-  WorkDetail,
+import {
+  type BookCard,
+  formatDay,
+  type LibrarianTools,
+  type LoanLine,
+  type Proposal,
+  type WorkDetail,
 } from "@kosha/ai";
 import {
   type Actor,
@@ -189,7 +190,7 @@ export function librarianToolsFor(
           authorLine: l.edition.authorLine,
           fields: [
             ["Accession", l.copy.accessionNo],
-            ["Due now", l.dueDate],
+            ["Due now", formatDay(l.dueDate)],
           ],
         },
       };

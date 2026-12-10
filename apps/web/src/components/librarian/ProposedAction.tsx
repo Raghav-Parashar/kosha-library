@@ -171,7 +171,9 @@ export function ProposedAction({
             </button>
           </div>
           {phase === "error" && (
-            <p className="mt-2 mb-0 text-[14px] text-madder">{errorText}</p>
+            <p role="alert" className="mt-2 mb-0 text-[14px] text-madder">
+              {errorText}
+            </p>
           )}
         </div>
       )}

@@ -19,6 +19,7 @@ import { MOTION } from "@/design/motion";
 import { answerSegments, type Segment } from "./answer";
 import { CatalogueCard } from "./CatalogueCard";
 import { readEvents } from "./events";
+import { typeQuestion } from "./typeQuestion";
 import { useCatalogueMotion } from "./useCatalogueMotion";
 
 const GUIDED = [
@@ -126,6 +127,14 @@ export function EnquiryDesk({
   /** The text just asked: the debounced search skips it so it can't overwrite the answer's cards. */
   const askedText = useRef<string | null>(null);
   const pendingProposals = useRef<Proposal[]>([]);
+  /** Slips whose Confirm is in flight or stamped but not yet filed: a new ask keeps them. */
+  const confirming = useRef(new Set<string>());
+  const alive = useRef(true);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  /** Bumped by each search and each ask: a search issued earlier never lands afterwards. */
+  const searchSeq = useRef(0);
 
   const [query, setQuery] = useState(initialQuery);
   const [cards, setCards] = useState<BookCard[]>([]);
@@ -138,6 +147,7 @@ export function EnquiryDesk({
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [stamps, setStamps] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const [asked, setAsked] = useState(false);
   const [history, setHistory] = useState<Turn[]>([]);
   const [pocket, setPocket] = useState(initialPocket);
@@ -169,7 +179,7 @@ export function EnquiryDesk({
       () => {
         const next = pendingProposals.current;
         pendingProposals.current = [];
-        setProposals(next);
+        setProposals((kept) => [...kept, ...next]);
       },
       prefersReducedMotion() ? 0 : MOTION.holdSlip.arrive.afterStreamMs,
     );
@@ -188,6 +198,7 @@ export function EnquiryDesk({
     }
     const ac = new AbortController();
     searchAbort.current = ac;
+    const seq = ++searchSeq.current;
     try {
       const res = await fetch(
         `/api/v1/search?${new URLSearchParams({ q: text, limit: "8" })}`,
@@ -195,7 +206,7 @@ export function EnquiryDesk({
       );
       if (!res.ok) return;
       const body = (await res.json()) as { items: SearchItem[] };
-      if (ac.signal.aborted) return;
+      if (ac.signal.aborted || seq !== searchSeq.current) return;
       setCards(
         body.items.map((e) => ({
           workId: e.workId,
@@ -215,26 +226,42 @@ export function EnquiryDesk({
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => search(query), E.searchDebounce);
-    return () => clearTimeout(t);
+    searchTimer.current = setTimeout(() => search(query), E.searchDebounce);
+    return () => clearTimeout(searchTimer.current);
   }, [query, search]);
 
   useEffect(() => {
     input.current?.focus();
   }, []);
 
+  // Leaving the desk stops everything: no typing chip, search or answer outlives it.
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      typing.current++;
+      run.current++;
+      searchSeq.current++;
+      clearTimeout(searchTimer.current);
+      askAbort.current?.abort();
+      searchAbort.current?.abort();
+    };
+  }, []);
+
   // ---- Ask the librarian ----
   const ask = useCallback(
     async (message: string, mode?: "template") => {
       const text = message.trim();
-      if (!text) return;
+      if (!text || !alive.current) return;
       setAsked(true);
       if (!signedIn) {
-        setError("signin");
+        setNeedsSignIn(true);
         return;
       }
-      // The answer's cards own the drawer now: drop any pending search for this text.
+      // The answer's cards own the drawer now: drop every search issued before this ask.
       askedText.current = text;
+      clearTimeout(searchTimer.current);
+      searchSeq.current++;
       searchAbort.current?.abort();
       askAbort.current?.abort();
       const ac = new AbortController();
@@ -244,8 +271,9 @@ export function EnquiryDesk({
       setLiveText("");
       setPacedText("");
       setSource(null);
-      setProposals([]);
-      setStamps({});
+      setProposals((all) =>
+        all.filter((x) => confirming.current.has(x.actionId)),
+      );
       setStreaming(true);
       pendingProposals.current = [];
       const seen = new Map<string, BookCard>();
@@ -337,22 +365,30 @@ export function EnquiryDesk({
   /** Guided questions type themselves into the holder (MOTION.enquiry.typeMsPerChar), then ask. */
   async function askGuided(q: string) {
     const mine = ++typing.current;
-    if (prefersReducedMotion()) {
-      setQuery(q);
-    } else {
-      for (let i = 1; i <= q.length; i++) {
-        if (mine !== typing.current) return;
-        setQuery(q.slice(0, i));
-        await wait(E.typeMsPerChar);
-      }
-    }
-    if (mine !== typing.current) return;
+    const typed = await typeQuestion(q, {
+      setText: setQuery,
+      isCurrent: () => mine === typing.current,
+      pause: wait,
+      msPerChar: E.typeMsPerChar,
+      instant: prefersReducedMotion(),
+    });
+    if (!typed) return;
     input.current?.focus();
     await ask(q, "template");
   }
 
   // ---- Proposals: only a person's click runs them ----
   async function confirm(p: Proposal) {
+    confirming.current.add(p.actionId);
+    try {
+      await placeConfirm(p);
+    } catch (e) {
+      confirming.current.delete(p.actionId);
+      throw e;
+    }
+  }
+
+  async function placeConfirm(p: Proposal) {
     let res: Response;
     try {
       res = await fetch(`/api/v1/ai/actions/${p.actionId}/confirm`, {
@@ -384,6 +420,7 @@ export function EnquiryDesk({
   }
 
   function dismiss(p: Proposal) {
+    confirming.current.delete(p.actionId);
     void fetch(`/api/v1/ai/actions/${p.actionId}/cancel`, {
       method: "POST",
     }).catch(() => {
@@ -499,7 +536,7 @@ export function EnquiryDesk({
             Type to search the drawer. Press Enter, or pick a question, and the
             librarian answers here.
           </p>
-        ) : error === "signin" ? (
+        ) : needsSignIn ? (
           <p className="m-0 text-[16px] text-ink">
             <Link href="/" className="font-semibold text-teal underline">
               Sign in as a demo reader
@@ -546,6 +583,7 @@ export function EnquiryDesk({
                 }
                 onConfirm={() => confirm(p)}
                 onFiled={() => {
+                  confirming.current.delete(p.actionId);
                   if (p.kind === "hold") setPocket((n) => n + 1);
                   setProposals((all) =>
                     all.filter((x) => x.actionId !== p.actionId),
