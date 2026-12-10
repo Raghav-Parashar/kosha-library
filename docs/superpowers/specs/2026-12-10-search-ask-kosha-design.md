@@ -180,7 +180,7 @@ The build changed several decisions made above. Where this section and an earlie
 - **Default Groq model is `qwen/qwen3.8-27b`.** `llama-3.3-70b-versatile` no longer exists on Groq (it returns 404 `model_not_found`). In a live comparison qwen answered fastest (about 0.7 s to the first word); `openai/gpt-oss-120b` and `gpt-oss-20b` were slower or answered less well. `KOSHA_GROQ_MODEL` overrides it, and `KOSHA_CLAUDE_MODEL` does the same for Claude (default `claude-haiku-5-5`).
 - **Groq free-tier limit** is about 7,000 input tokens a minute. One ask uses roughly 1,000–2,200 input tokens after trimming, so expect a handful of live answers a minute. Past that Groq returns 429, the breaker pauses it and the template answers.
 - **Hard faults** (429, 5xx, 401, 403, timeouts and network errors) pause the provider at once for 60 s.
-- **Ambiguous faults** (an empty answer, another 4xx, a stream error, a dropped token, a false claim, an ungrounded answer or an invented date) pause the provider only after 3 within 60 s. The count resets after 60 s. A fault while the breaker is open, or a failed trial, re-opens it at once.
+- **Ambiguous faults** (an empty answer, another 4xx, a stream error, a dropped token, a false claim, an ungrounded answer, an invented date or an invented wait) pause the provider only after 3 within 60 s. The count resets after 60 s. A fault while the breaker is open, or a failed trial, re-opens it at once.
 - **Not counted as faults:**
   - A caller abort or an abandoned stream releases the provider's trial request without changing the count.
   - An empty search counts as a success for the provider, and the template answers.
@@ -192,22 +192,33 @@ The build changed several decisions made above. Where this section and an earlie
   - cites at least one book that a tool returned in this turn;
   - drops no tokens;
   - makes no unbacked slip claim (a hold or renewal said to be done with no matching proposal);
-  - mentions no date that this turn's `my_loans` did not return.
+  - mentions no date that this turn's `my_loans` did not return, unless the member wrote it in this turn's message (echoing it is no invention). Dates are compared as full `YYYY-MM-DD`: a year written in the answer must match; with no year, the day and month must. A date the member wrote with no year may be echoed with any year;
+  - gives no wait that this turn's `check_availability` did not return (see "Waits" below).
 - Otherwise the template replaces it (one `replace` event, then the template's cards, proposals and `done`).
-- **Residual risk:** an invented plain-text title placed next to a real token can still pass, because plain text can't be checked against the tools.
+- **Waits (final review C1).** Every wait a tool returns is recorded in the turn (`TurnState.waits`). `waits.ts` reads the waits an answer gives: any range of days ("9–16 days", "9-16 days", "9 to 16 days", "between 9 and 16 days") and one number of days after wait wording ("about 3 days", "around", "roughly", "in 3 days", "wait 3 days", "the wait is 3 days", "waiting 3 days"). A number of days with no such wording ("a 14 days loan") is not a wait. A wait that matches no recorded one, or any wait when none was recorded, is a fault. A demo wait the answer didn't label is not a fault: " (Wait times here are demo estimates.)" is added to the shown text (as a last `text` delta, or in the `replace` after narration), and that text is what the cards and the member's history use. The prompt asks for "(demo estimate)" after a demo wait.
+- **False claims (final review C2).** The claim check now also catches "I renewed [[work:…]]", "I've reserved a copy for you", "Your copy is reserved", "[[work:…]] has been reserved" and "You're (now) on the waitlist/queue" (a hold claim). A passive claim needs the member's own book ("your copy/book/loan") or a book token as its subject, and "reserved for someone else/another" never counts, so "It is reserved for someone else." is kept. A done-sounding sentence that names no hold, renewal, slip or "it" ("I've put together a few books for you") claims nothing.
+- **Residual risk:**
+  - an invented plain-text title placed next to a real token can still pass, because plain text can't be checked against the tools;
+  - `general`-intent answers are not grounded (no tool is required and no book need be cited), so a long question that matches no rule can get books named from the model's memory, as plain text;
+  - only capitalised, written-out dates ("13 Dec", "December 13th, 2026") and ISO dates are parsed: lowercase ("13 dec") and numeric forms ("13/12") are not checked. Number words in waits ("nine days") are not read either.
 
 ### Model tools
 - `get_work` is left out of the model's tool set until the Open Library pipeline fills the discovery data. `LibrarianTools.getWork` stays, because `check_availability` uses it.
 - `search_catalog` sends the model at most 5 books; the turn's cards can hold more.
-- History is capped at 4 turns (`MAX_HISTORY`). It carries book titles, not tokens, so the model never sees an id it might reuse without a lookup.
+- History is capped at 4 turns (`MAX_HISTORY`). It carries book titles, not tokens, so the model never sees an id it might reuse without a lookup. Turns that are empty once cleaned are dropped, and so are librarian turns at the start, so the first message is always the member's (Anthropic requires it). The room adds an ask to history only when its answer is non-empty.
+- **Holds already had (final review I3).** `LibrarianTools.proposeHold` returns `Proposal | HoldRefusal` (`{ refused: "already_held" | "already_on_loan", title }`). The server checks the actor's own open holds and active loans (`memberId: actor.memberId`) for any edition of the work before it writes a proposal, so a slip the member could never stamp is not offered. The template says "You already have a hold on [[work:…]]." or "You already have [[work:…]] on loan."; the model tool returns `{ slipReady: false, reason }`. A refusal is a value, not a throw, so a template turn never becomes an SSE error.
 
 ### Router
 - The query is taken from the first sentence that leaves one. Initials and abbreviations such as Mr, Dr and Mrs do not end a sentence.
 - A purpose clause ("for my 12 year old cousin") is trimmed from the query.
+- **Pronouns are not titles (final review I6).** For find, recommend, availability and hold, a query that names no book ("it", "that one", "this one", "my books") gets "Which book do you mean? Give me a title, author or subject." from the template, with no lookup (so nothing is logged as a not-found search).
 
 ### API
 - Template-mode asks and asks with no provider cost no AI budget.
 - `my_loans` returns only the signed-in member's own loans, including for a librarian.
+- The pocket count on `/ask` counts only the actor's own open holds, including for a librarian.
+- `KOSHA_AI_TURNS_PER_DAY=0` turns live AI off: every live ask is answered by the template. An empty or invalid value means 30.
+- Each Confirm click sends a fresh idempotency key, so a refused confirm can be retried. Core still runs a proposal at most once (`FOR UPDATE` and a status re-check).
 
 ### Room UI
 - A `replace` event swaps the shown text whatever the source, and cancels any template pacing.
