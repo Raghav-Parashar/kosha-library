@@ -5,7 +5,7 @@ import { MockLanguageModelV4 } from "ai/test";
 export interface ScriptStep {
   /** Tool calls for this step; the step then ends with finish reason tool-calls. */
   tools?: { name: string; input: unknown }[];
-  /** Text for this step, streamed word by word. */
+  /** Text for this step, streamed word by word before any tool calls. */
   text?: string;
   /** Emit an error part after this many words of `text`. */
   failAfterWords?: number;
@@ -39,17 +39,8 @@ export function scriptedModel(
       if (opts.throwOnCall) throw opts.throwOnCall;
       const step = steps[Math.min(i++, steps.length - 1)] ?? {};
       const chunks: unknown[] = [];
-      if (step.tools?.length) {
-        for (const [k, t] of step.tools.entries()) {
-          chunks.push({
-            type: "tool-call",
-            toolCallId: `call-${i}-${k}`,
-            toolName: t.name,
-            input: JSON.stringify(t.input),
-          });
-        }
-        chunks.push(finish("tool-calls"));
-      } else {
+      // Text first (narration, when the step also calls tools), then any tool calls.
+      if (step.text !== undefined || !step.tools?.length) {
         chunks.push({ type: "text-start", id: "t" });
         const words = (step.text ?? "").split(/(?<= )/);
         words.forEach((w, k) => {
@@ -58,8 +49,16 @@ export function scriptedModel(
           chunks.push({ type: "text-delta", id: "t", delta: w });
         });
         chunks.push({ type: "text-end", id: "t" });
-        chunks.push(finish("stop"));
       }
+      for (const [k, t] of (step.tools ?? []).entries()) {
+        chunks.push({
+          type: "tool-call",
+          toolCallId: `call-${i}-${k}`,
+          toolName: t.name,
+          input: JSON.stringify(t.input),
+        });
+      }
+      chunks.push(finish(step.tools?.length ? "tool-calls" : "stop"));
       return {
         stream: simulateReadableStream({
           chunks,

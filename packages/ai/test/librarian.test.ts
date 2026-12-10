@@ -386,6 +386,109 @@ describe("runLibrarian", () => {
     expect(breaker.canTry("groq")).toBe(false);
   });
 
+  it("replaces a slip the model claims but never made with the template", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const { model } = scriptedModel([
+      {
+        tools: [{ name: "search_catalog", input: { query: "klara" } }],
+      },
+      {
+        text: "I've filled in a hold slip for [[work:kosha:klara-and-the-sun]].",
+      },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker,
+        tools,
+        message: "Can you hold Klara and the Sun for me?",
+      }),
+    );
+    const replaced = ev.filter((e) => e.type === "replace").at(-1);
+    expect(replaced).toMatchObject({
+      text: expect.stringContaining("Stamp it"),
+    });
+    expect(ev.filter((e) => e.type === "proposal")).toHaveLength(1);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(breaker.canTry("groq")).toBe(true); // ambiguous: one of three
+  });
+
+  it("keeps the model's answer when it really filled in the slip", async () => {
+    const { tools } = fakeTools();
+    const { model } = scriptedModel([
+      {
+        tools: [
+          {
+            name: "propose_hold",
+            input: { workId: "kosha:klara-and-the-sun" },
+          },
+        ],
+      },
+      {
+        text: "I've filled in a hold slip for [[work:kosha:klara-and-the-sun]].",
+      },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "Can you hold Klara and the Sun for me?",
+      }),
+    );
+    expect(ev.some((e) => e.type === "replace")).toBe(false);
+    expect(ev.filter((e) => e.type === "proposal")).toHaveLength(1);
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+  });
+
+  it("shows only the final step's text, not narration before tool calls", async () => {
+    const { tools } = fakeTools();
+    const { model } = scriptedModel([
+      {
+        text: "Let me look. ",
+        tools: [{ name: "search_catalog", input: { query: "robot" } }],
+      },
+      { text: "Try [[work:kosha:the-wild-robot]] today." },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "something like the wild robot",
+      }),
+    );
+    expect(ev.filter((e) => e.type === "replace").at(-1)).toEqual({
+      type: "replace",
+      text: "Try [[work:kosha:the-wild-robot]] today.",
+    });
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+    expect(ev.filter((e) => e.type === "cards").at(-1)).toMatchObject({
+      items: [{ workId: "kosha:the-wild-robot" }],
+    });
+  });
+
+  it("checks only the final step's text for slip claims", async () => {
+    const { tools } = fakeTools();
+    const { model } = scriptedModel([
+      {
+        text: "Let me look for a slip. ",
+        tools: [{ name: "search_catalog", input: { query: "robot" } }],
+      },
+      { text: "Try [[work:kosha:the-wild-robot]] today." },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "something like the wild robot",
+      }),
+    );
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+  });
+
   it("uses the template when forced (guided questions, budget spent)", async () => {
     const { tools } = fakeTools();
     const { model, prompts } = scriptedModel([{ text: "unused" }]);

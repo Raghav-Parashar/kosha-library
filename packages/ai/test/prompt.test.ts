@@ -14,4 +14,13 @@ describe("INSTRUCTIONS", () => {
       "- Write each book as [[work:ID]] exactly, with no quotes or other punctuation around it.",
     );
   });
+
+  it("keeps slips and narration out of the answer", () => {
+    expect(INSTRUCTIONS).toContain(
+      "- Only mention a slip after propose_hold or propose_renewal has returned slipReady.",
+    );
+    expect(INSTRUCTIONS).toContain(
+      "- Call the tools you need before writing anything; write only the final answer.",
+    );
+  });
 });

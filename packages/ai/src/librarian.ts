@@ -20,6 +20,10 @@ import type {
 
 export const TIMEOUTS = { firstChunkMs: 8_000, totalMs: 30_000 };
 
+/** Words that claim a slip or an action; only a turn that made a proposal may use them. */
+const CLAIM =
+  /\b(slip|hold (is )?placed|placed (a|the|your) hold|renewed|reserved)\b/i;
+
 export interface LibrarianOptions {
   providers: ProviderEntry[];
   breaker: CircuitBreaker;
@@ -91,8 +95,12 @@ export async function* runLibrarian(
     for (const p of o.providers) {
       if (!o.breaker.canTry(p.name)) continue;
       const state = newTurnState();
-      const filter = new TokenFilter(() => new Set(state.cards.keys()));
+      const allowed = () => new Set(state.cards.keys());
+      let filter = new TokenFilter(allowed);
+      // Everything sent so far, and what the current step has sent: only the last step's
+      // text is the answer; earlier steps are narration before tool calls.
       let text = "";
+      let stepText = "";
       // Every attempt ends in exactly one of success, failure or release.
       let settled = false;
       // Set when the fault came as an error part; other throws (timeouts, setup) are hard.
@@ -111,13 +119,27 @@ export async function* runLibrarian(
         });
         let cardsSent = 0;
         for await (const part of result.stream) {
-          if (part.type === "tool-result" && state.cards.size !== cardsSent) {
+          if (part.type === "start-step") {
+            stepText = "";
+          } else if (part.type === "finish-step") {
+            const tail = filter.flush();
+            filter = new TokenFilter(allowed);
+            if (tail) {
+              text += tail;
+              stepText += tail;
+              yield { type: "text", delta: tail };
+            }
+          } else if (
+            part.type === "tool-result" &&
+            state.cards.size !== cardsSent
+          ) {
             cardsSent = state.cards.size;
             yield { type: "cards", items: [...state.cards.values()] };
           } else if (part.type === "text-delta") {
             const safe = filter.push(part.text);
             if (safe) {
               text += safe;
+              stepText += safe;
               yield { type: "text", delta: safe };
             }
           } else if (part.type === "error") {
@@ -136,18 +158,28 @@ export async function* runLibrarian(
         const tail = filter.flush();
         if (tail) {
           text += tail;
+          stepText += tail;
           yield { type: "text", delta: tail };
         }
-        if (!text.trim()) {
+        const answer = stepText;
+        if (!answer.trim()) {
           // An asker might provoke an empty answer: count it, and end the turn with the template.
           o.breaker.failure(p.name, "ambiguous");
           settled = true;
           yield* fromTemplate(route, o.tools, text !== "");
           return;
         }
+        if (CLAIM.test(answer) && state.proposals.length === 0) {
+          // The model claimed a slip it never made: the template makes proposals properly.
+          o.breaker.failure(p.name, "ambiguous");
+          settled = true;
+          yield* fromTemplate(route, o.tools, true);
+          return;
+        }
+        if (answer !== text) yield { type: "replace", text: answer };
         o.breaker.success(p.name);
         settled = true;
-        const ids = new Set(referencedIds(text));
+        const ids = new Set(referencedIds(answer));
         const cards = [...state.cards.values()].filter((c) =>
           ids.has(c.workId),
         );
