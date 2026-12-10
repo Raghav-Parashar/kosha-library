@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import {
+  referencedIds,
+  stripUnknownTokens,
+  TokenFilter,
+  WORK_ID,
+} from "../src/tokens";
+
+const allowed = new Set(["kosha:klara-and-the-sun", "OL123W"]);
+
+describe("work tokens", () => {
+  it("accepts Open Library and kosha ids only", () => {
+    expect(WORK_ID.test("OL123W")).toBe(true);
+    expect(WORK_ID.test("kosha:the-wild-robot")).toBe(true);
+    expect(WORK_ID.test("kosha:../etc")).toBe(false);
+    expect(WORK_ID.test("ISBN9780")).toBe(false);
+  });
+
+  it("lists referenced ids in order, once each", () => {
+    expect(
+      referencedIds(
+        "[[work:OL123W]] and [[work:kosha:a]] then [[work:OL123W]]",
+      ),
+    ).toEqual(["OL123W", "kosha:a"]);
+  });
+
+  it("drops tokens whose id no tool returned", () => {
+    expect(
+      stripUnknownTokens(
+        "Try [[work:kosha:klara-and-the-sun]] or [[work:OL999W]], both lovely.",
+        allowed,
+      ),
+    ).toBe("Try [[work:kosha:klara-and-the-sun]] or, both lovely.");
+  });
+
+  it("holds back a token split across stream chunks", () => {
+    const f = new TokenFilter(() => allowed);
+    expect(f.push("Read [[wo")).toBe("Read ");
+    expect(f.push("rk:OL1")).toBe("");
+    expect(f.push("23W]] now")).toBe("[[work:OL123W]] now");
+    expect(f.flush()).toBe("");
+  });
+
+  it("drops an unknown token that arrives in pieces", () => {
+    const f = new TokenFilter(() => allowed);
+    expect(f.push("See [[work:OL9")).toBe("See ");
+    expect(f.push("99W]].")).toBe(".");
+  });
+
+  it("releases a lone [ at the end once the next chunk shows it is not a token", () => {
+    const f = new TokenFilter(() => allowed);
+    expect(f.push("a [")).toBe("a ");
+    expect(f.push("b]")).toBe("[b]");
+  });
+
+  it("releases an unclosed [[ after 140 characters", () => {
+    const f = new TokenFilter(() => allowed);
+    expect(f.push(`[[${"x".repeat(150)}`)).toBe(`[[${"x".repeat(150)}`);
+  });
+});
