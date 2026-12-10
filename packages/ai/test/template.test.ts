@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatDay, templateAnswer } from "../src/template";
-import { fakeTools, KLARA, ROBOT } from "./fakes";
+import { fakeTools, KLARA, LOANS, ROBOT } from "./fakes";
 
 describe("templateAnswer", () => {
   it("find: lists what the catalogue holds and what is on the shelf", async () => {
@@ -67,6 +67,36 @@ describe("templateAnswer", () => {
     );
     expect(calls).toContain("renew:L2");
     expect(r.proposals[0]?.kind).toBe("renew");
+  });
+
+  it("renew: an unknown title proposes nothing", async () => {
+    const { tools, calls } = fakeTools();
+    const r = await templateAnswer({ intent: "renew", query: "Dune" }, tools);
+    expect(r.text).toBe(
+      "I can’t find “Dune” among your loans. You have [[work:kosha:godaan]] and [[work:kosha:clean-code]].",
+    );
+    expect(r.proposals).toEqual([]);
+    expect(calls.some((c) => c.startsWith("renew:"))).toBe(false);
+  });
+
+  it("renew: a generic query renews the soonest-due loan", async () => {
+    const { tools, calls } = fakeTools();
+    await templateAnswer({ intent: "renew", query: "my books" }, tools);
+    expect(calls).toContain("renew:L1");
+  });
+
+  it("renew: an overdue loan is sent to the desk", async () => {
+    const { tools, calls } = fakeTools({
+      async myLoans() {
+        return [{ ...LOANS[0], overdue: true } as never];
+      },
+    });
+    const r = await templateAnswer({ intent: "renew", query: "Godaan" }, tools);
+    expect(r.text).toBe(
+      "[[work:kosha:godaan]] is overdue, so it can’t be renewed here. Please bring it to the desk.",
+    );
+    expect(r.proposals).toEqual([]);
+    expect(calls.some((c) => c.startsWith("renew:"))).toBe(false);
   });
 
   it("general: explains what it can do", async () => {

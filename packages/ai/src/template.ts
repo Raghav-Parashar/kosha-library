@@ -108,6 +108,14 @@ async function myLoans(tools: LibrarianTools): Promise<TemplateResult> {
   };
 }
 
+const GENERIC =
+  /^(my|it|them|this|that|the|books?|loans?|everything|all|\s)*$/i;
+const joinTokens = (cards: BookCard[]) => {
+  const names = cards.map(token);
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+};
+
 async function renew(
   route: Route,
   tools: LibrarianTools,
@@ -117,11 +125,24 @@ async function renew(
   );
   if (loans.length === 0)
     return { text: "You have nothing out to renew.", cards: [], proposals: [] };
-  const q = route.query.toLowerCase();
-  const target =
-    (q && loans.find((l) => l.card.title.toLowerCase().includes(q))) ||
-    loans.find((l) => !l.overdue) ||
-    (loans[0] as (typeof loans)[number]);
+  let target: (typeof loans)[number];
+  if (!route.query || GENERIC.test(route.query)) {
+    // Nothing named: the soonest-due loan that is not overdue, else the first one.
+    target =
+      loans.find((l) => !l.overdue) ?? (loans[0] as (typeof loans)[number]);
+  } else {
+    // Only the loan the member named; never a guess among their loans.
+    const q = route.query.toLowerCase();
+    const named = loans.find((l) => l.card.title.toLowerCase().includes(q));
+    if (!named) {
+      return {
+        text: `I can’t find “${route.query}” among your loans. You have ${joinTokens(loans.map((l) => l.card))}.`,
+        cards: loans.map((l) => l.card),
+        proposals: [],
+      };
+    }
+    target = named;
+  }
   if (target.overdue) {
     return {
       text: `${token(target.card)} is overdue, so it can’t be renewed here. Please bring it to the desk.`,
