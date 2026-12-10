@@ -38,11 +38,11 @@ describe("runLibrarian", () => {
     expect(done(ev)).toEqual({ type: "done", source: "template" });
   });
 
-  it("streams a model answer, keeps known tokens and drops invented ones", async () => {
+  it("streams a model answer whose tokens all come from this turn's tools", async () => {
     const { tools } = fakeTools();
     const { model } = scriptedModel([
       { tools: [{ name: "search_catalog", input: { query: "robot" } }] },
-      { text: "Try [[work:kosha:the-wild-robot]] or [[work:OL999W]] today." },
+      { text: "Try [[work:kosha:the-wild-robot]] today." },
     ]);
     const ev = await collect(
       runLibrarian({
@@ -52,10 +52,77 @@ describe("runLibrarian", () => {
         message: "something like the wild robot",
       }),
     );
-    expect(text(ev)).toBe("Try [[work:kosha:the-wild-robot]] or today.");
+    expect(text(ev)).toBe("Try [[work:kosha:the-wild-robot]] today.");
+    expect(ev.some((e) => e.type === "replace")).toBe(false);
     expect(done(ev)).toEqual({ type: "done", source: "groq" });
     const last = ev.filter((e) => e.type === "cards").at(-1);
     expect(last).toMatchObject({ items: [{ workId: "kosha:the-wild-robot" }] });
+  });
+
+  it("never shows an invented token, and replaces the answer it broke", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const { model } = scriptedModel([
+      { tools: [{ name: "search_catalog", input: { query: "robot" } }] },
+      { text: "Try [[work:kosha:the-wild-robot]] or [[work:OL999W]] today." },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker,
+        tools,
+        message: "something like the wild robot",
+      }),
+    );
+    expect(text(ev)).not.toContain("OL999W");
+    expect(
+      text(ev).startsWith("Try [[work:kosha:the-wild-robot]] or today.|"),
+    ).toBe(true);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(breaker.canTry("groq")).toBe(true); // ambiguous: one of three
+  });
+
+  it("replaces an answer that names a book no tool returned this turn", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const { model } = scriptedModel([
+      { text: "[[work:kosha:godaan]] is due soon." },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker,
+        tools,
+        message: "What do I have out right now?",
+      }),
+    );
+    expect(ev.some((e) => e.type === "replace")).toBe(true);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(breaker.canTry("groq")).toBe(true); // ambiguous: one of three
+  });
+
+  it("ignores tokens dropped from narration before tool calls", async () => {
+    const { tools } = fakeTools();
+    const { model } = scriptedModel([
+      {
+        text: "Checking [[work:kosha:godaan]] for you.",
+        tools: [{ name: "search_catalog", input: { query: "robot" } }],
+      },
+      { text: "Try [[work:kosha:the-wild-robot]] today." },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "something like the wild robot",
+      }),
+    );
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+    expect(ev.filter((e) => e.type === "replace").at(-1)).toEqual({
+      type: "replace",
+      text: "Try [[work:kosha:the-wild-robot]] today.",
+    });
   });
 
   it("puts proposals on the stream and never changes state itself", async () => {
@@ -417,6 +484,7 @@ describe("runLibrarian", () => {
   it("keeps the model's answer when it really filled in the slip", async () => {
     const { tools } = fakeTools();
     const { model } = scriptedModel([
+      { tools: [{ name: "search_catalog", input: { query: "klara" } }] },
       {
         tools: [
           {

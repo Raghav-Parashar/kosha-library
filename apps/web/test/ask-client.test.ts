@@ -1,6 +1,6 @@
 import type { BookCard } from "@kosha/ai";
 import { describe, expect, it, vi } from "vitest";
-import { answerSegments } from "@/components/ask/answer";
+import { answerSegments, historyText } from "@/components/ask/answer";
 import { readEvents } from "@/components/ask/events";
 
 function streamOf(chunks: string[]): Response {
@@ -118,5 +118,25 @@ describe("answerSegments", () => {
     expect(
       answerSegments("See [[work:OL1W]] and [[work:kosha:the", cards),
     ).toEqual([{ kind: "text", text: "See  and " }]);
+  });
+});
+
+describe("historyText", () => {
+  const cards = new Map([[ROBOT.workId, ROBOT]]);
+  it("sends titles, not tokens, so the next turn has no ids to reuse", () => {
+    expect(historyText("Try [[work:kosha:the-wild-robot]] today.", cards)).toBe(
+      `Try ${ROBOT.title} today.`,
+    );
+  });
+  it("drops a token with no card and closes the gap it leaves", () => {
+    expect(
+      historyText(
+        "Try [[work:kosha:the-wild-robot]] or [[work:OL999W]], soon.",
+        cards,
+      ),
+    ).toBe(`Try ${ROBOT.title} or, soon.`);
+    expect(historyText("[[work:OL999W]] is due soon.", cards)).toBe(
+      "is due soon.",
+    );
   });
 });

@@ -29,6 +29,12 @@ describe("INSTRUCTIONS", () => {
     );
   });
 
+  it("asks for book ids from this turn's tools only", () => {
+    expect(INSTRUCTIONS).toContain(
+      "- Book ids are valid only from tool results in this turn; call search_catalog or my_loans again rather than reusing an id from earlier messages.",
+    );
+  });
+
   it("keeps slips and narration out of the answer", () => {
     expect(INSTRUCTIONS).toContain(
       "- Only mention a slip after propose_hold or propose_renewal has returned slipReady.",

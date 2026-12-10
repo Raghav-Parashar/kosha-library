@@ -47,6 +47,17 @@ describe("work tokens", () => {
     expect(f.push("99W]].")).toBe(".");
   });
 
+  it("counts the tokens it drops", () => {
+    const f = new TokenFilter(() => allowed);
+    expect(f.dropped).toBe(0);
+    f.push("See [[work:OL123W]] and [[work:OL9");
+    expect(f.dropped).toBe(0);
+    f.push("99W]] and [[work:kosha:../x]]");
+    expect(f.dropped).toBe(2);
+    f.flush();
+    expect(f.dropped).toBe(2);
+  });
+
   it("releases a lone [ at the end once the next chunk shows it is not a token", () => {
     const f = new TokenFilter(() => allowed);
     expect(f.push("a [")).toBe("a ");

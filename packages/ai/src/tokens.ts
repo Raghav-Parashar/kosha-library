@@ -14,14 +14,26 @@ export function referencedIds(text: string): string[] {
   return out;
 }
 
+const known = (id: string, allowed: ReadonlySet<string>) =>
+  WORK_ID.test(id) && allowed.has(id);
+
+/** How many tokens in `text` name a book no tool returned this turn. */
+export function countUnknownTokens(
+  text: string,
+  allowed: ReadonlySet<string>,
+): number {
+  let n = 0;
+  for (const m of text.matchAll(TOKEN))
+    if (!known(m[1] as string, allowed)) n++;
+  return n;
+}
+
 export function stripUnknownTokens(
   text: string,
   allowed: ReadonlySet<string>,
 ): string {
   return text
-    .replace(TOKEN, (whole, id: string) =>
-      WORK_ID.test(id) && allowed.has(id) ? whole : "",
-    )
+    .replace(TOKEN, (whole, id: string) => (known(id, allowed) ? whole : ""))
     .replace(/ {2,}/g, " ")
     .replace(/ ([,.;:!?])/g, "$1");
 }
@@ -30,6 +42,8 @@ export function stripUnknownTokens(
 export class TokenFilter {
   private buf = "";
   private lastWasSpace = false;
+  /** Tokens dropped so far: an answer that lost one reads broken (spec §7 step 3). */
+  dropped = 0;
 
   constructor(private readonly allowed: () => ReadonlySet<string>) {}
 
@@ -38,13 +52,19 @@ export class TokenFilter {
     const cut = this.safeCut(this.buf);
     const out = this.buf.slice(0, cut);
     this.buf = this.buf.slice(cut);
-    return out ? this.emit(stripUnknownTokens(out, this.allowed())) : "";
+    return out ? this.emit(this.strip(out)) : "";
   }
 
   flush(): string {
-    const out = stripUnknownTokens(this.buf, this.allowed());
+    const out = this.strip(this.buf);
     this.buf = "";
     return this.emit(out);
+  }
+
+  private strip(text: string): string {
+    const allowed = this.allowed();
+    this.dropped += countUnknownTokens(text, allowed);
+    return stripUnknownTokens(text, allowed);
   }
 
   /** Collapses a space left by a dropped token onto the space already sent. */

@@ -134,6 +134,8 @@ export async function* runLibrarian(
       // text is the answer; earlier steps are narration before tool calls.
       let text = "";
       let stepText = "";
+      // Tokens the filter dropped from the current step: the final step's count judges the answer.
+      let stepDropped = 0;
       // Every attempt ends in exactly one of success, failure or release.
       let settled = false;
       // Set when the fault came as an error part; other throws (timeouts, setup) are hard.
@@ -155,8 +157,10 @@ export async function* runLibrarian(
         for await (const part of result.stream) {
           if (part.type === "start-step") {
             stepText = "";
+            stepDropped = 0;
           } else if (part.type === "finish-step") {
             const tail = filter.flush();
+            stepDropped += filter.dropped;
             filter = new TokenFilter(allowed);
             if (tail) {
               text += tail;
@@ -190,6 +194,7 @@ export async function* runLibrarian(
           }
         }
         const tail = filter.flush();
+        stepDropped += filter.dropped;
         if (tail) {
           text += tail;
           stepText += tail;
@@ -201,6 +206,14 @@ export async function* runLibrarian(
           o.breaker.failure(p.name, "ambiguous");
           settled = true;
           yield* fromTemplate(route, o.tools, text !== "");
+          return;
+        }
+        if (stepDropped > 0) {
+          // The answer named a book no tool returned this turn (often an id from history):
+          // with the token gone the sentence reads broken, so the template answers.
+          o.breaker.failure(p.name, "ambiguous");
+          settled = true;
+          yield* fromTemplate(route, o.tools, true);
           return;
         }
         if (unbackedClaim(answer, state.proposals)) {

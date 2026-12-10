@@ -16,7 +16,7 @@ import {
 import { ProposedAction } from "@/components/librarian/ProposedAction";
 import { prefersReducedMotion, wait } from "@/design/animate";
 import { MOTION } from "@/design/motion";
-import { answerSegments, type Segment } from "./answer";
+import { answerSegments, historyText, type Segment } from "./answer";
 import { CatalogueCard } from "./CatalogueCard";
 import { readEvents } from "./events";
 import { typeQuestion } from "./typeQuestion";
@@ -348,7 +348,8 @@ export function EnquiryDesk({
               { role: "member" as const, text },
               {
                 role: "librarian" as const,
-                text: full.slice(0, TURN_CHARS),
+                // Titles, not tokens: ids are valid only from this turn's tools.
+                text: historyText(full, seen).slice(0, TURN_CHARS),
               },
             ].slice(-HISTORY_TURNS),
           );

@@ -31,3 +31,19 @@ export function answerSegments(
     return acc;
   }, []);
 }
+
+/**
+ * The answer as plain text for the next turn's history: titles in place of tokens, so the model
+ * sees no ids it might reuse without looking them up again. Tokens with no card are dropped.
+ */
+export function historyText(
+  text: string,
+  cards: ReadonlyMap<string, BookCard>,
+): string {
+  return answerSegments(text, cards)
+    .map((s) => (s.kind === "text" ? s.text : s.card.title))
+    .join("")
+    .replace(/ {2,}/g, " ")
+    .replace(/ ([,.;:!?])/g, "$1")
+    .trim();
+}
