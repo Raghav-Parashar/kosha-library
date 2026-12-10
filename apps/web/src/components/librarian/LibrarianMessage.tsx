@@ -42,7 +42,7 @@ export function useWordReveal(
 
 export interface LibrarianMessageProps {
   /** The main answer, in the librarian's Caslon voice. May grow while streaming. */
-  answer: string;
+  answer: ReactNode;
   /** A quieter second sentence in the interface face. */
   aside?: string;
   /** Provenance line, e.g. "Sources: library catalogue only · 3 tool calls". */
@@ -71,9 +71,9 @@ export function LibrarianMessage({
         <span className="ai-mark">AI · answers from the catalogue only</span>
       </div>
       <div aria-live="polite" aria-busy={streaming || undefined}>
-        <p className="m-0 min-h-[3lh] font-voice text-[clamp(21px,2.2vw,26px)] text-ink italic leading-[1.4]">
+        <div className="m-0 min-h-[3lh] font-voice text-[clamp(21px,2.2vw,26px)] text-ink italic leading-[1.4]">
           {answer}
-        </p>
+        </div>
         {aside !== undefined && (
           <p className="mt-3 mb-0 min-h-[2lh] text-[16px] text-ink-2">
             {aside}

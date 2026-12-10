@@ -1,4 +1,5 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
+import type { CircuitBreaker, ProviderEntry } from "@kosha/ai";
 import type { Actor, Db } from "@kosha/core";
 import type { DiscoveryDb } from "@kosha/db";
 import type { Auth } from "../auth";
@@ -11,6 +12,13 @@ export interface ApiDeps {
   rateLimiter: RateLimiter;
   demoMode: boolean;
   demoWritesPerDay: number;
+  /** The provider chain (empty means the template answers) and its breaker. */
+  librarian: {
+    providers: ProviderEntry[];
+    breaker: CircuitBreaker;
+    timeouts?: { firstChunkMs: number; totalMs: number };
+  };
+  aiTurnsPerDay: number;
   librarySlug: string;
   trustedOrigins: string[];
   cronSecret: string | undefined;

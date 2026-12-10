@@ -427,6 +427,8 @@ export const demoQuota = pgTable(
     sessionId: text("session_id").notNull(),
     day: date("day", { mode: "string" }).notNull(),
     writes: integer("writes").notNull().default(0),
+    /** Librarian answers asked today (KOSHA_AI_TURNS_PER_DAY); past it, the template answers. */
+    aiTurns: integer("ai_turns").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.libraryId, t.sessionId, t.day] })],
 );

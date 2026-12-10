@@ -153,12 +153,15 @@ export function KoshaLockup({
   build = "never",
   markSize = 40,
   sub = "Library",
+  subClassName,
   className,
 }: {
   variant?: MarkVariant;
   build?: KoshaMarkProps["build"];
   markSize?: number | string;
   sub?: string;
+  /** Extra classes for the sub-line, e.g. "max-sm:hidden" to drop it on phones. */
+  subClassName?: string;
   className?: string;
 }) {
   const giltText = variant === "gilt" ? "gilt" : "";
@@ -179,7 +182,7 @@ export function KoshaLockup({
           lang="hi"
           // Devanagari matras rise above the em box; gilt (background-clip:text)
           // only paints inside the line box, so give it room.
-          className={`block py-[0.12em] text-[max(12px,calc(var(--mark)*0.32))] leading-[1.45] ${giltText}`}
+          className={`block py-[0.12em] text-[max(12px,calc(var(--mark)*0.32))] leading-[1.45] ${giltText} ${subClassName ?? ""}`}
         >
           कोश · {sub}
         </span>

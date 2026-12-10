@@ -93,6 +93,34 @@ export const originCheck: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+/**
+ * Counts one librarian answer against the persona session's daily budget (spec §4).
+ * Returns true when the budget is spent; the template then answers instead.
+ */
+export async function spendAiTurn(c: C, actor: Actor): Promise<boolean> {
+  const deps = c.get("deps");
+  // A budget of 0 turns live AI off for everyone, persona or not.
+  if (deps.aiTurnsPerDay <= 0) return true;
+  const sessionId = c.get("sessionId");
+  if (!actor.persona || !sessionId) return false;
+  const day = deps.now().toISOString().slice(0, 10);
+  const [row] = await deps.db
+    .insert(demoQuota)
+    .values({
+      libraryId: actor.libraryId,
+      sessionId,
+      day,
+      writes: 0,
+      aiTurns: 1,
+    })
+    .onConflictDoUpdate({
+      target: [demoQuota.libraryId, demoQuota.sessionId, demoQuota.day],
+      set: { aiTurns: sql`${demoQuota.aiTurns} + 1` },
+    })
+    .returning({ aiTurns: demoQuota.aiTurns });
+  return (row?.aiTurns ?? 0) > deps.aiTurnsPerDay;
+}
+
 /** Rate limit and, for demo personas, cap writes per session per day (spec §9). */
 export async function guardWrite(c: C, actor: Actor) {
   await rateLimit(c, "write", actor.userId);

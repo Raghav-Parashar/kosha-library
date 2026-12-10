@@ -57,6 +57,7 @@ export function ProposedAction({
   const [phase, setPhase] = useState<Phase>("idle");
   const [shown, setShown] = useState(false);
   const [announce, setAnnounce] = useState("");
+  const [errorText, setErrorText] = useState("");
 
   useEffect(() => {
     if (!open) {
@@ -75,7 +76,12 @@ export function ProposedAction({
     setPhase("working");
     try {
       await onConfirm();
-    } catch {
+    } catch (e) {
+      setErrorText(
+        e instanceof Error && e.message
+          ? e.message
+          : "That didn't go through. Try again.",
+      );
       setPhase("error");
       return;
     }
@@ -165,8 +171,8 @@ export function ProposedAction({
             </button>
           </div>
           {phase === "error" && (
-            <p className="mt-2 mb-0 text-[14px] text-madder">
-              That didn't go through. Try again.
+            <p role="alert" className="mt-2 mb-0 text-[14px] text-madder">
+              {errorText}
             </p>
           )}
         </div>

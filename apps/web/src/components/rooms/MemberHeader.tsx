@@ -9,7 +9,7 @@ export function MemberHeader({
   current,
   memberName,
 }: {
-  current: "home";
+  current: "home" | "ask";
   memberName?: string;
 }) {
   return (
@@ -17,24 +17,35 @@ export function MemberHeader({
       className="sticky top-0 z-50 border-line border-b bg-vellum/90 backdrop-blur-md"
       style={{ height: HEADER_H }}
     >
-      <div className="mx-auto flex h-full max-w-[1320px] items-center gap-5 px-[max(5vw,16px)]">
+      <div className="mx-auto flex h-full max-w-[1320px] items-center gap-2 px-[max(5vw,16px)] sm:gap-5">
         <Link
           href="/"
           className="text-ink no-underline"
           aria-label="Kosha Library, back to the cover"
         >
-          <KoshaLockup markSize={34} sub="Central Library" />
+          <KoshaLockup
+            markSize={34}
+            sub="Central Library"
+            subClassName="max-sm:hidden"
+          />
         </Link>
-        <nav aria-label="Rooms" className="flex gap-1 text-[15px]">
+        <nav aria-label="Rooms" className="flex gap-0 text-[15px] sm:gap-1">
           <Link
             href="/home"
             aria-current={current === "home" ? "page" : undefined}
-            className="rounded-md px-2.5 py-1.5 text-ink no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
+            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
           >
             Home
           </Link>
+          <Link
+            href="/ask"
+            aria-current={current === "ask" ? "page" : undefined}
+            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
+          >
+            Ask Kosha
+          </Link>
         </nav>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-2 sm:gap-3">
           {memberName && (
             <span className="hidden text-[14px] text-ink-2 sm:inline">
               {memberName}

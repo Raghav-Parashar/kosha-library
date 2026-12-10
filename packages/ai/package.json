@@ -5,12 +5,22 @@
   "description": "Provider chain, librarian agent, guardrails, prompt builders and evals.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "devDependencies": {
-    "typescript": "^5"
+    "@types/node": "^24.19.4",
+    "typescript": "^5",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "4.0.119",
+    "@ai-sdk/groq": "4.0.94",
+    "ai": "7.1.4",
+    "zod": "4.6.7"
   }
 }
