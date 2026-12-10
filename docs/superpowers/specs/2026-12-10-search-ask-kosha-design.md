@@ -69,7 +69,7 @@ Units:
 - Responds with `text/event-stream`.
 - Events, in order:
   1. `intent`: `{ intent }`;
-  2. `cards`: `{ items: EditionSummary[] }`, which may repeat as tools return;
+  2. `cards`: `{ items: BookCard[] }` (a book as the UI shows it: ids, title, author, call number, availability), which may repeat as tools return;
   3. `text`: `{ delta }`, repeated;
   4. `proposal`: `{ actionId, kind, slip }`, one per proposal;
   5. `replace`: `{ text }`, sent only when a model failed mid-stream and the template took over;
