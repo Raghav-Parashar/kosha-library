@@ -80,12 +80,16 @@ export function unauthorised(): Error {
   return apiError(401, "Invalid API key");
 }
 
-function apiError(statusCode: number, message: string): Error {
+/** An API error as the SDK raises it; no status means the connection failed. */
+export function apiError(
+  statusCode: number | undefined,
+  message: string,
+): Error {
   return new APICallError({
     message,
     url: "https://api.groq.com/openai/v1/chat/completions",
     requestBodyValues: {},
-    statusCode,
-    isRetryable: statusCode === 429,
+    ...(statusCode === undefined ? {} : { statusCode }),
+    isRetryable: statusCode === undefined || statusCode === 429,
   });
 }

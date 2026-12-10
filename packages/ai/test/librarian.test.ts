@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CircuitBreaker } from "../src/breaker";
 import { runLibrarian } from "../src/librarian";
-import { rateLimited, scriptedModel, unauthorised } from "../src/testing";
+import { apiError, rateLimited, scriptedModel } from "../src/testing";
 import { librarianToolSet, newTurnState } from "../src/tools";
 import type { LibrarianEvent } from "../src/types";
 import { fakeTools } from "./fakes";
@@ -104,7 +104,7 @@ describe("runLibrarian", () => {
 
   it("falls back to the template and opens the breaker on a 429", async () => {
     const { tools } = fakeTools();
-    const breaker = new CircuitBreaker(60_000, Date.now, 1);
+    const breaker = new CircuitBreaker();
     const { model } = scriptedModel([], { throwOnCall: rateLimited() });
     const ev = await collect(
       runLibrarian({
@@ -138,39 +138,43 @@ describe("runLibrarian", () => {
 
   it("replaces a half-streamed answer with the template when the stream breaks", async () => {
     const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
     const { model } = scriptedModel([
       { text: "Let me look that up for you", failAfterWords: 3 },
     ]);
     const ev = await collect(
       runLibrarian({
         providers: [{ name: "groq", model }],
-        breaker: new CircuitBreaker(),
+        breaker,
         tools,
         message: "Do you have Godaan?",
       }),
     );
     expect(ev.some((e) => e.type === "replace")).toBe(true);
     expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(breaker.canTry("groq")).toBe(true); // an error part is ambiguous
   });
 
   it("times out a silent provider and answers from the template", async () => {
     const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
     const { model } = scriptedModel([{ text: "late" }], { delayMs: 2_000 });
     const ev = await collect(
       runLibrarian({
         providers: [{ name: "groq", model }],
-        breaker: new CircuitBreaker(),
+        breaker,
         tools,
         message: "Do you have Godaan?",
         timeouts: { firstChunkMs: 50, totalMs: 200 },
       }),
     );
     expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(breaker.canTry("groq")).toBe(false); // a timeout is hard
   });
 
-  it("treats a mid-answer total timeout as a failure and replaces the text", async () => {
+  it("treats a mid-answer total timeout as a hard fault and replaces the text", async () => {
     const { tools } = fakeTools();
-    const breaker = new CircuitBreaker(60_000, Date.now, 1);
+    const breaker = new CircuitBreaker();
     const { model } = scriptedModel([{ text: "one two three four five six" }], {
       chunkDelayMs: 100,
     });
@@ -191,6 +195,8 @@ describe("runLibrarian", () => {
   it("stops quietly and leaves a closed breaker alone when the caller aborts", async () => {
     const { tools } = fakeTools();
     const breaker = new CircuitBreaker();
+    breaker.failure("groq", "ambiguous");
+    breaker.failure("groq", "ambiguous");
     const { model } = scriptedModel([{ text: "one two three four five six" }], {
       chunkDelayMs: 50,
     });
@@ -208,12 +214,18 @@ describe("runLibrarian", () => {
     }
     expect(done(ev)).toBeUndefined();
     expect(breaker.canTry("groq")).toBe(true);
+    breaker.failure("groq", "ambiguous"); // the count was still two
+    expect(breaker.canTry("groq")).toBe(false);
   });
 
-  it("answers from the template after one 401 but keeps trying the provider", async () => {
+  it.each([
+    429, 503, 401, 403,
+  ])("pauses a provider at once on a %i", async (status) => {
     const { tools } = fakeTools();
     const breaker = new CircuitBreaker();
-    const { model } = scriptedModel([], { throwOnCall: unauthorised() });
+    const { model } = scriptedModel([], {
+      throwOnCall: apiError(status, "provider fault"),
+    });
     const ev = await collect(
       runLibrarian({
         providers: [{ name: "groq", model }],
@@ -223,13 +235,89 @@ describe("runLibrarian", () => {
       }),
     );
     expect(done(ev)).toEqual({ type: "done", source: "template" });
-    expect(breaker.canTry("groq")).toBe(true);
+    expect(breaker.canTry("groq")).toBe(false);
   });
 
-  it("pauses a provider after three 401 turns in a row", async () => {
+  it("pauses a provider at once on a network error", async () => {
     const { tools } = fakeTools();
     const breaker = new CircuitBreaker();
-    const { model } = scriptedModel([], { throwOnCall: unauthorised() });
+    const { model } = scriptedModel([], {
+      throwOnCall: apiError(undefined, "Cannot connect to API"),
+    });
+    await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker,
+        tools,
+        message: "Do you have Godaan?",
+      }),
+    );
+    expect(breaker.canTry("groq")).toBe(false);
+  });
+
+  it("pauses a provider only after three other 4xx turns", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const { model } = scriptedModel([], {
+      throwOnCall: apiError(400, "Bad request"),
+    });
+    const turn = () =>
+      collect(
+        runLibrarian({
+          providers: [{ name: "groq", model }],
+          breaker,
+          tools,
+          message: "Do you have Godaan?",
+        }),
+      );
+    expect(done(await turn())).toEqual({ type: "done", source: "template" });
+    await turn();
+    expect(breaker.canTry("groq")).toBe(true);
+    await turn();
+    expect(breaker.canTry("groq")).toBe(false);
+  });
+
+  it("ends the turn with the template on an empty answer", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const first = scriptedModel([{ text: "" }]);
+    const second = scriptedModel([{ text: "From the second provider." }]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [
+          { name: "claude", model: first.model },
+          { name: "groq", model: second.model },
+        ],
+        breaker,
+        tools,
+        message: "Do you have Godaan?",
+      }),
+    );
+    expect(ev.map((e) => e.type)).toEqual(["intent", "cards", "text", "done"]);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(second.prompts).toHaveLength(0);
+    expect(breaker.canTry("claude")).toBe(true); // ambiguous: one of three
+  });
+
+  it("replaces whitespace already sent when the answer is empty", async () => {
+    const { tools } = fakeTools();
+    const { model } = scriptedModel([{ text: "   " }]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "Do you have Godaan?",
+      }),
+    );
+    expect(ev.some((e) => e.type === "replace")).toBe(true);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+  });
+
+  it("pauses a provider after three empty answers within a minute", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const { model } = scriptedModel([{ text: "" }]);
     for (let n = 0; n < 3; n++) {
       await collect(
         runLibrarian({
@@ -243,27 +331,11 @@ describe("runLibrarian", () => {
     expect(breaker.canTry("groq")).toBe(false);
   });
 
-  it("falls back on an empty answer without counting it against the provider", async () => {
-    const { tools } = fakeTools();
-    const breaker = new CircuitBreaker(60_000, Date.now, 1);
-    const { model } = scriptedModel([{ text: "" }]);
-    const ev = await collect(
-      runLibrarian({
-        providers: [{ name: "groq", model }],
-        breaker,
-        tools,
-        message: "Do you have Godaan?",
-      }),
-    );
-    expect(done(ev)).toEqual({ type: "done", source: "template" });
-    expect(breaker.canTry("groq")).toBe(true);
-  });
-
   it("keeps the cool-off when the caller aborts during a half-open trial", async () => {
     const { tools } = fakeTools();
     let t = 0;
-    const breaker = new CircuitBreaker(60_000, () => t, 1);
-    breaker.failure("groq");
+    const breaker = new CircuitBreaker(60_000, () => t);
+    breaker.failure("groq", "hard");
     t = 60_001;
     const { model } = scriptedModel([{ text: "one two three four five six" }], {
       chunkDelayMs: 50,
@@ -300,8 +372,8 @@ describe("runLibrarian", () => {
   it("re-arms the cool-off when the consumer abandons a half-open trial", async () => {
     const { tools } = fakeTools();
     let t = 0;
-    const breaker = new CircuitBreaker(60_000, () => t, 1);
-    breaker.failure("groq");
+    const breaker = new CircuitBreaker(60_000, () => t);
+    breaker.failure("groq", "hard");
     t = 60_001;
     const { model } = scriptedModel([{ text: "one two three four" }]);
     const gen = runLibrarian({

@@ -1,7 +1,7 @@
 // One librarian turn (spec §3): route, try each provider (tools, ≤4 calls, 8 s to first chunk,
 // 30 s total), fall back to the template. Yields intent → cards → text → proposal → done.
-import { isStepCount, streamText } from "ai";
-import type { CircuitBreaker } from "./breaker";
+import { APICallError, isStepCount, streamText } from "ai";
+import type { CircuitBreaker, FaultKind } from "./breaker";
 import { INSTRUCTIONS, modelMessages } from "./prompt";
 import type { ProviderEntry } from "./providers";
 import { type Route, routeMessage } from "./router";
@@ -30,6 +30,27 @@ export interface LibrarianOptions {
   forceTemplate?: boolean | undefined;
   timeouts?: { firstChunkMs: number; totalMs: number } | undefined;
   signal?: AbortSignal | undefined;
+}
+
+/**
+ * Provider-wide faults are hard: 429, 5xx, 401, 403, and network errors (the SDK raises those as
+ * an APICallError with no status). Any other 4xx, and a non-API error part in the stream, are
+ * ambiguous: one asker might provoke them.
+ */
+function faultKind(err: unknown, inStream: boolean): FaultKind {
+  if (APICallError.isInstance(err)) {
+    const status = err.statusCode;
+    if (
+      status === undefined ||
+      status === 429 ||
+      status === 401 ||
+      status === 403 ||
+      status >= 500
+    )
+      return "hard";
+    return status >= 400 ? "ambiguous" : "hard";
+  }
+  return inStream ? "ambiguous" : "hard";
 }
 
 function* finish(
@@ -74,6 +95,8 @@ export async function* runLibrarian(
       let text = "";
       // Every attempt ends in exactly one of success, failure or release.
       let settled = false;
+      // Set when the fault came as an error part; other throws (timeouts, setup) are hard.
+      let fromStream = false;
       try {
         const result = streamText({
           model: p.model,
@@ -98,6 +121,7 @@ export async function* runLibrarian(
               yield { type: "text", delta: safe };
             }
           } else if (part.type === "error") {
+            fromStream = true;
             throw part.error;
           } else if (part.type === "abort") {
             if (o.signal?.aborted) {
@@ -115,14 +139,11 @@ export async function* runLibrarian(
           yield { type: "text", delta: tail };
         }
         if (!text.trim()) {
-          // No verdict on the provider: fall back to the template without counting a fault.
-          o.breaker.release(p.name);
+          // An asker might provoke an empty answer: count it, and end the turn with the template.
+          o.breaker.failure(p.name, "ambiguous");
           settled = true;
-          if (text) {
-            yield* fromTemplate(route, o.tools, true);
-            return;
-          }
-          continue;
+          yield* fromTemplate(route, o.tools, text !== "");
+          return;
         }
         o.breaker.success(p.name);
         settled = true;
@@ -132,9 +153,8 @@ export async function* runLibrarian(
         );
         yield* finish(cards, state.proposals, p.name);
         return;
-      } catch {
-        // A provider fault counts toward opening the breaker, whatever the status.
-        o.breaker.failure(p.name);
+      } catch (err) {
+        o.breaker.failure(p.name, faultKind(err, fromStream));
         settled = true;
         if (text) {
           yield* fromTemplate(route, o.tools, true);

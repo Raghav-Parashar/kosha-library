@@ -1,9 +1,16 @@
-// One breaker per provider (spec §3): after `threshold` failures in a row it opens for `openMs`,
-// then lets one trial call through (half-open). A single bad request cannot pause a provider for
-// everyone. In memory, per server instance.
+// One breaker per provider (spec §3). Faults come in two kinds:
+// - hard: provider-wide (rate limits, 5xx, bad key, timeouts, network). The breaker opens at once.
+// - ambiguous: ones a single asker might provoke (empty answers, other 4xx, stream errors). They
+//   count toward `threshold`; the count restarts when the last one is older than `openMs`.
+// Once open, it stays so for `openMs`, then lets one trial call through (half-open). A failed
+// trial re-opens it at once. In memory, per server instance.
+
+export type FaultKind = "hard" | "ambiguous";
 
 interface State {
-  failures: number;
+  /** Ambiguous faults in the current run. */
+  faults: number;
+  lastFault: number;
   /** 0 while closed; otherwise when the cool-off ends. */
   until: number;
   trial: boolean;
@@ -30,19 +37,32 @@ export class CircuitBreaker {
     this.states.delete(name);
   }
 
-  failure(name: string): void {
-    const s = this.states.get(name) ?? { failures: 0, until: 0, trial: false };
-    s.failures++;
+  failure(name: string, kind: FaultKind = "hard"): void {
+    const now = this.now();
+    const s = this.states.get(name) ?? {
+      faults: 0,
+      lastFault: 0,
+      until: 0,
+      trial: false,
+    };
+    const wasOpen = s.until !== 0;
     s.trial = false;
-    if (s.failures >= this.threshold) s.until = this.now() + this.openMs;
+    if (kind === "ambiguous") {
+      s.faults =
+        s.faults > 0 && now - s.lastFault <= this.openMs ? s.faults + 1 : 1;
+      s.lastFault = now;
+    }
+    // A failed trial (or any fault while open) re-opens at once.
+    if (kind === "hard" || wasOpen || s.faults >= this.threshold)
+      s.until = now + this.openMs;
     this.states.set(name, s);
   }
 
-  /** Ends a trial with no verdict. Re-arms the cool-off if open; never touches a closed breaker's count. */
+  /** Ends a trial with no verdict. Re-arms the cool-off if open; never changes counts. */
   release(name: string): void {
     const s = this.states.get(name);
-    if (!s || s.until === 0) return;
+    if (!s) return;
     s.trial = false;
-    s.until = Math.max(s.until, this.now() + this.openMs);
+    if (s.until !== 0) s.until = Math.max(s.until, this.now() + this.openMs);
   }
 }
