@@ -1,5 +1,5 @@
 import type { BookCard } from "@kosha/ai";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { answerSegments } from "@/components/ask/answer";
 import { readEvents } from "@/components/ask/events";
 
@@ -51,15 +51,22 @@ describe("readEvents robustness", () => {
     expect(out).toEqual([{ type: "done", source: "template" }]);
   });
   it("skips one malformed block between good ones", async () => {
-    const out = await collect(
-      streamOf([
-        'data: {"type":"text","delta":"a"}\n\ndata: {oops\n\ndata: {"type":"text","delta":"b"}\n\n',
-      ]),
-    );
-    expect(out).toEqual([
-      { type: "text", delta: "a" },
-      { type: "text", delta: "b" },
-    ]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const out = await collect(
+        streamOf([
+          'data: {"type":"text","delta":"a"}\n\ndata: {oops\n\ndata: {"type":"text","delta":"b"}\n\n',
+        ]),
+      );
+      expect(out).toEqual([
+        { type: "text", delta: "a" },
+        { type: "text", delta: "b" },
+      ]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("oops");
+    } finally {
+      warn.mockRestore();
+    }
   });
   it("keeps a multi-byte character split across chunks", async () => {
     const bytes = new TextEncoder().encode(
