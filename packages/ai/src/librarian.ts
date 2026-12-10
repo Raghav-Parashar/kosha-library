@@ -20,9 +20,16 @@ import type {
 
 export const TIMEOUTS = { firstChunkMs: 8_000, totalMs: 30_000 };
 
-/** Words that claim a slip or an action; only a turn that made a proposal may use them. */
+/** A completed hold or renewal; only a turn that made a proposal may claim one. */
 const CLAIM =
-  /\b(slip|hold (is )?placed|placed (a|the|your) hold|renewed|reserved)\b/i;
+  /\b(I(?:'|’)?ve|I have|I) (?:filled in|filled out|made|placed|put|reserved|renewed|prepared)\b[^.?!]*\b(?:slip|hold|renewal|reservation)\b|\b(?:hold|reservation) (?:is|has been) (?:placed|made|confirmed)\b|\b(?:has been|is now) renewed\b/i;
+
+/** Offers and questions ("Want me to fill in a slip?") claim nothing; statements might. */
+function claimsAction(text: string): boolean {
+  return text
+    .split(/(?<=[.?!])\s+/)
+    .some((s) => !s.trim().endsWith("?") && CLAIM.test(s));
+}
 
 export interface LibrarianOptions {
   providers: ProviderEntry[];
@@ -169,7 +176,7 @@ export async function* runLibrarian(
           yield* fromTemplate(route, o.tools, text !== "");
           return;
         }
-        if (CLAIM.test(answer) && state.proposals.length === 0) {
+        if (claimsAction(answer) && state.proposals.length === 0) {
           // The model claimed a slip it never made: the template makes proposals properly.
           o.breaker.failure(p.name, "ambiguous");
           settled = true;

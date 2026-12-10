@@ -4,7 +4,7 @@ import { runLibrarian } from "../src/librarian";
 import { apiError, rateLimited, scriptedModel } from "../src/testing";
 import { librarianToolSet, newTurnState } from "../src/tools";
 import type { LibrarianEvent } from "../src/types";
-import { fakeTools } from "./fakes";
+import { card, fakeTools } from "./fakes";
 
 async function collect(gen: AsyncGenerator<LibrarianEvent>) {
   const out: LibrarianEvent[] = [];
@@ -469,6 +469,53 @@ describe("runLibrarian", () => {
     });
   });
 
+  it.each([
+    [
+      "an offer",
+      "I found [[work:kosha:the-wild-robot]] by A. Author, and there's a copy on the shelf right now. Want me to fill in a hold slip for your cousin?",
+    ],
+    ["someone else's hold", "It is reserved for someone else."],
+    [
+      "a future offer",
+      "Every copy is out at the moment; ask me to hold one and I’ll fill in a slip.",
+    ],
+  ])("keeps %s, which claims no action", async (_, said) => {
+    const { tools } = fakeTools();
+    const { model } = scriptedModel([
+      { tools: [{ name: "search_catalog", input: { query: "robot" } }] },
+      { text: said },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "something like the wild robot",
+      }),
+    );
+    expect(ev.some((e) => e.type === "replace")).toBe(false);
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+  });
+
+  it("replaces a claimed hold that no proposal backs", async () => {
+    const { tools } = fakeTools();
+    const { model } = scriptedModel([
+      { tools: [{ name: "search_catalog", input: { query: "klara" } }] },
+      { text: "Your hold has been placed." },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "Can you hold Klara and the Sun for me?",
+      }),
+    );
+    expect(ev.some((e) => e.type === "replace")).toBe(true);
+    expect(ev.filter((e) => e.type === "proposal")).toHaveLength(1);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+  });
+
   it("checks only the final step's text for slip claims", async () => {
     const { tools } = fakeTools();
     const { model } = scriptedModel([
@@ -549,5 +596,28 @@ describe("librarianToolSet", () => {
     for (let n = 0; n < 4; n++) await run();
     expect(await run()).toContain("Tool limit reached");
     expect(calls.filter((c) => c.startsWith("search:"))).toHaveLength(4);
+  });
+
+  it("sends the model at most five search results but remembers them all", async () => {
+    const many = Array.from({ length: 8 }, (_, n) =>
+      card(`book-${n}`, `Book ${n}`, 1),
+    );
+    const { tools } = fakeTools({ searchCatalog: async () => many });
+    const state = newTurnState();
+    const set = librarianToolSet(tools, state);
+    const out = (await set.search_catalog.execute?.(
+      { query: "book" },
+      { toolCallId: "x", messages: [], context: {} },
+    )) as string;
+    expect(out.match(/"id":/g)).toHaveLength(5);
+    expect(state.cards.size).toBe(8);
+  });
+
+  it("describes each tool in one short sentence", () => {
+    const set = librarianToolSet(fakeTools().tools, newTurnState());
+    for (const t of Object.values(set)) {
+      expect(t.description?.length).toBeLessThanOrEqual(80);
+      expect(t.description).not.toMatch(/[.?!]\s/);
+    }
   });
 });

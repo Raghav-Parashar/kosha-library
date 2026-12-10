@@ -43,9 +43,15 @@ const KEEP_LEADING_THE = /^(the)\s+(?!wait|shelf)/i;
 // "… for my 12 year old cousin": who the book is for is not part of what to look up.
 const PURPOSE = /\s+for\s+(my|a|an|his|her|our|their|your|the)\b.*$/i;
 
+/** The query comes from the first sentence that leaves one ("Is X available? Can you hold it?"). */
 function trimQuery(message: string): string {
-  // If the cut leaves nothing ("Is there a wait for the …"), the "for" was not a purpose clause.
-  return trimWords(message.replace(PURPOSE, "")) || trimWords(message);
+  for (const sentence of message.split(/(?<=[.?!])\s+/)) {
+    // If the cut leaves nothing ("Is there a wait for the …"), the "for" was not a purpose clause.
+    const query =
+      trimWords(sentence.replace(PURPOSE, "")) || trimWords(sentence);
+    if (query) return query;
+  }
+  return "";
 }
 
 function trimWords(message: string): string {

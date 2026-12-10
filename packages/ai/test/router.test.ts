@@ -28,6 +28,12 @@ describe("routeMessage", () => {
     ["Renew my Godaan", "renew", "Godaan"],
     ["books on machine learning for a beginner", "find", "machine learning"],
     ["Is there a wait for the wild robot?", "availability", "the wild robot"],
+    [
+      "Is Klara and the Sun available? Can you hold it for me?",
+      "hold",
+      "Klara and the Sun",
+    ],
+    ["Do you have Godaan? I need it for class.", "find", "Godaan"],
   ] as const)("%s → %s (%s)", (message, intent, query) => {
     expect(routeMessage(message)).toEqual({ intent, query });
   });

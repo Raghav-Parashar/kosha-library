@@ -7,6 +7,8 @@ import { WORK_ID } from "./tokens";
 import type { BookCard, LibrarianTools, Proposal } from "./types";
 
 export const MAX_TOOL_CALLS = 4;
+/** Search results the model sees; the rest stay in the turn's cards. Keeps input tokens down. */
+export const MAX_SEARCH_FOR_MODEL = 5;
 
 export interface TurnState {
   /** Works returned by tools this turn, by work id: the only ids a token may name. */
@@ -62,16 +64,18 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
 
   return {
     search_catalog: tool({
-      description:
-        "Search this library's catalogue by title, author or subject. Returns up to 8 books with ids and availability.",
+      description: "Search the catalogue by title, author or subject.",
       inputSchema: z.object({ query: z.string().min(1).max(200) }),
       execute: ({ query }) =>
         guard("search_catalog", async () =>
-          remember(await tools.searchCatalog(query, 8)),
+          remember(await tools.searchCatalog(query, 8)).slice(
+            0,
+            MAX_SEARCH_FOR_MODEL,
+          ),
         ),
     }),
     get_work: tool({
-      description: "Subjects and a short description of one book, by id.",
+      description: "Subjects and description of one book.",
       inputSchema: WorkIdInput,
       execute: ({ workId }) =>
         guard("get_work", async () => {
@@ -86,8 +90,7 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
         }),
     }),
     check_availability: tool({
-      description:
-        "Copies on the shelf, holds waiting, and the estimated wait for a new hold, for one book by id.",
+      description: "Copies on the shelf and the wait for a new hold.",
       inputSchema: WorkIdInput,
       execute: ({ workId }) =>
         guard("check_availability", async () => {
@@ -107,8 +110,7 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
         }),
     }),
     my_loans: tool({
-      description:
-        "The signed-in member's current loans with due dates. Each has a ref (L1, L2…) for propose_renewal.",
+      description: "The member's loans, with refs for propose_renewal.",
       inputSchema: z.object({}),
       execute: () =>
         guard("my_loans", async () => {
@@ -124,8 +126,7 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
         }),
     }),
     propose_hold: tool({
-      description:
-        "Fill in a hold slip for one book. The member sees the slip and decides; nothing is placed until they confirm.",
+      description: "Fill in a hold slip for the member to confirm.",
       inputSchema: WorkIdInput,
       execute: ({ workId }) =>
         guard("propose_hold", async () => {
@@ -139,8 +140,7 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
         }),
     }),
     propose_renewal: tool({
-      description:
-        "Fill in a renewal slip for one of the member's loans, by its ref from my_loans. Nothing changes until they confirm.",
+      description: "Fill in a renewal slip for the member to confirm.",
       inputSchema: z.object({ loanRef: z.string().regex(/^L\d{1,2}$/) }),
       execute: ({ loanRef }) =>
         guard("propose_renewal", async () => {

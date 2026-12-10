@@ -17,7 +17,7 @@ Rules:
 - Two or three short, warm, plain sentences.
 - Reply in English. Use Hindi only when the member's own message is written in Devanagari.`;
 
-export const MAX_HISTORY = 6;
+export const MAX_HISTORY = 4;
 
 export function modelMessages(
   history: Turn[],
