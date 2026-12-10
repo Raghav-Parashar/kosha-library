@@ -23,6 +23,8 @@ export interface TurnState {
    * exactly as written (with the same year, or with no year when the member gave none).
    */
   echoDates: Set<string>;
+  /** Works propose_hold refused because the member already holds or has them on loan. */
+  standing: Map<string, "held" | "on_loan">;
   /** Waits tools returned this turn: the only waits an answer may give. */
   waits: ToolWait[];
 }
@@ -35,6 +37,7 @@ export function newTurnState(): TurnState {
     dates: new Set(),
     echoDates: new Set(),
     waits: [],
+    standing: new Map(),
   };
 }
 
@@ -151,8 +154,13 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
       execute: ({ workId }) =>
         guard("propose_hold", async () => {
           const p = await tools.proposeHold(workId);
-          if ("refused" in p)
+          if ("refused" in p) {
+            state.standing.set(
+              workId,
+              p.refused === "already_held" ? "held" : "on_loan",
+            );
             return { slipReady: false, reason: ALREADY[p.refused] };
+          }
           state.proposals.push(p);
           return {
             slipReady: true,

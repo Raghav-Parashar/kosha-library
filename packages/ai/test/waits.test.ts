@@ -23,8 +23,23 @@ describe("mentionedWaits", () => {
     "You can keep it 14 days.",
     "It is due 10 Dec.",
     "3 waiting · 2 copies",
+    "Clean Code is due in 3 days.",
+    "You can collect it in 7 days.",
+    "The loan period is about 14 days.",
   ])("reads no wait in %j", (text) => {
     expect(mentionedWaits(text)).toEqual([]);
+  });
+});
+
+describe("day phrases beside wait wording", () => {
+  it("still reads a wait in a clause with wait wording", () => {
+    expect(mentionedWaits("A new hold would wait about 3 days.")).toEqual([
+      { low: 3, high: 3 },
+    ]);
+    expect(checkWaits("A new hold would wait about 3 days.", [])).toBe("fault");
+    expect(checkWaits("You would be in the queue in about 3 days.", [])).toBe(
+      "fault",
+    );
   });
 });
 

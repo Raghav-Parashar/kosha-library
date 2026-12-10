@@ -52,9 +52,10 @@ const DONE_BY_ME = new RegExp(
 const PASSIVE = new RegExp(
   "\\b(hold|reservation|renewal)\\b[^.?!;]*\\b(is|has been|was)?\\s*(placed|made|confirmed|done|set up)\\b" +
     "|\\b(has been|is now|was) renewed\\b" +
-    // "Your copy is reserved", "[[work:x]] has been renewed": only the member's own book or a named
-    // one, never "It is reserved for someone else".
-    `|(?:\\byour\\s+(?:copy|book|loan)\\b|${WORK})[^.?!;]*?\\b(?:is|has been|was|is now)\\s+(?:now\\s+)?(?:reserved|renewed|held)\\b(?!\\s+for\\s+(?:someone|somebody|another|other|a different))`,
+    // Second-person claims only: "Your copy is reserved", "[[work:x]] has been reserved for you".
+    // A status sentence about a book ("The only copy of [[work:x]] is reserved") claims nothing.
+    "|\\byour\\s+(?:copy|book|loan|hold)\\b[^.?!;]*?\\b(?:is|has been|was|is now)\\s+(?:now\\s+)?(?:reserved|renewed|held)\\b(?!\\s+for\\s+(?:someone|somebody|another|other|a different))" +
+    `|${WORK}[^.?!;]*?\\b(?:is|has been|was|is now)\\s+(?:now\\s+)?(?:reserved|renewed|held)\\s+for\\s+you\\b`,
   "i",
 );
 // "You're now on the waitlist": a hold claim in the member's own name.
@@ -65,7 +66,11 @@ const HOLD_WORDS =
 const RENEW_WORDS = /\brenew/i;
 
 /** True when the answer claims a hold or renewal that no proposal of the same kind backs. */
-export function unbackedClaim(text: string, proposals: Proposal[]): boolean {
+export function unbackedClaim(
+  text: string,
+  proposals: Proposal[],
+  standing: ReadonlyMap<string, unknown> = new Map(),
+): boolean {
   const made = new Set(proposals.map((p) => p.kind));
   return text.split(SENTENCE).some((sentence) => {
     if (
@@ -76,6 +81,13 @@ export function unbackedClaim(text: string, proposals: Proposal[]): boolean {
       return false;
     const hold = HOLD_WORDS.test(sentence);
     const renew = RENEW_WORDS.test(sentence);
+    // The member already holds or has on loan this book (propose_hold refused): saying so is true.
+    if (
+      hold &&
+      !renew &&
+      referencedIds(sentence).some((id) => standing.has(id))
+    )
+      return false;
     // A claim naming only a slip (or "it") is backed by any proposal. One naming neither
     // ("I've put together a few books for you") claims nothing.
     if (!hold && !renew)
@@ -108,7 +120,7 @@ export function acceptable(
   droppedTokens: number,
 ): Verdict {
   if (droppedTokens > 0) return "fault";
-  if (unbackedClaim(answer, state.proposals)) return "fault";
+  if (unbackedClaim(answer, state.proposals, state.standing)) return "fault";
   const dated = (d: DateMention) =>
     dateAllowed(d, state.dates) || state.echoDates.has(dateKey(d));
   if (!mentionedDates(answer).every(dated)) return "fault";

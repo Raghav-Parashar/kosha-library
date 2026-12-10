@@ -1182,6 +1182,9 @@ describe("false claims (C2)", () => {
     "You already have a hold on [[work:kosha:x]].",
     "You already have [[work:kosha:x]] on loan.",
     "Which book do you mean? Give me a title, author or subject.",
+    "The only copy of [[work:kosha:x]] is reserved.",
+    "[[work:kosha:godaan]] is held at shelf H-2.",
+    "[[work:kosha:x]] is reserved for a student.",
   ])("finds no claim in %j", (said) => {
     const hold = {
       actionId: "a",
@@ -1217,6 +1220,30 @@ describe("false claims (C2)", () => {
 });
 
 describe("holds the member already has (I3)", () => {
+  it.each([
+    "You're on the waitlist for [[work:kosha:godaan]] already.",
+    "You already have a hold placed on [[work:kosha:godaan]].",
+  ])("does not fault %j after a refusal", (said) => {
+    expect(unbackedClaim(said, [])).toBe(true);
+    const standing = new Map([["kosha:godaan", "held"]]);
+    expect(unbackedClaim(said, [], standing)).toBe(false);
+    expect(unbackedClaim(said.replace("godaan", "other"), [], standing)).toBe(
+      true,
+    );
+  });
+
+  it("records a refusal in the turn state", async () => {
+    const { tools } = fakeTools({
+      proposeHold: async () => ({ refused: "already_held", title: "Godaan" }),
+    });
+    const state = newTurnState();
+    await librarianToolSet(tools, state).propose_hold.execute?.(
+      { workId: "kosha:godaan" },
+      ctx,
+    );
+    expect(state.standing.get("kosha:godaan")).toBe("held");
+  });
+
   it("tells the model no slip was made, and makes no proposal", async () => {
     const { tools } = fakeTools({
       proposeHold: async () => ({
