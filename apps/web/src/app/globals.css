@@ -618,6 +618,11 @@ html.no-grain body::before {
 
 /* ---------- Enquiry desk (Search and Ask Kosha), ported from the artifact #ask ---------- */
 .desk {
+  /* The desk keeps its own paper and ink in dark mode too (rooms keep their palettes). */
+  --ink: var(--room-ink);
+  --ink-2: #5c554b;
+  --sheet: var(--room-paper);
+  --line: rgba(28, 26, 23, 0.12);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   gap: 22px;
@@ -731,6 +736,13 @@ html.no-grain body::before {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--room-paper);
+}
+/* The sheet is the librarian's box: the LibrarianMessage inside it draws no second frame. */
+.desk-sheet .librarian {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
 }
 .pocket-count {
   display: flex;

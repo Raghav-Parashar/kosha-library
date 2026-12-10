@@ -9,7 +9,7 @@ export function MemberHeader({
   current,
   memberName,
 }: {
-  current: "home";
+  current: "home" | "ask";
   memberName?: string;
 }) {
   return (
@@ -32,6 +32,13 @@ export function MemberHeader({
             className="rounded-md px-2.5 py-1.5 text-ink no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
           >
             Home
+          </Link>
+          <Link
+            href="/ask"
+            aria-current={current === "ask" ? "page" : undefined}
+            className="rounded-md px-2.5 py-1.5 text-ink no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
+          >
+            Ask Kosha
           </Link>
         </nav>
         <div className="ml-auto flex items-center gap-3">
