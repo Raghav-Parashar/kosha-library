@@ -47,9 +47,9 @@ Units:
 | File | Does |
 |---|---|
 | `providers.ts` | Vercel AI SDK provider registry: Claude (if a key is set), then Groq (if a key is set). Exposes the ordered chain read from env. |
-| `breaker.ts` | A circuit breaker per provider. It opens for 60 s after a 429, a 5xx or a timeout, then lets one trial call through (half-open). In memory, per server instance. |
-| `router.ts` | Rules-only intent routing: `find`, `recommend`, `my_loans`, `availability`, `hold`, `renew`, `general`. It returns the intent, its confidence and the extracted query. No model is used. |
-| `tools.ts` | The tool definitions given to the model, with zod input schemas: `search_catalog`, `get_work`, `check_availability`, `my_loans`, `propose_hold` and `propose_renewal`. No tool takes a user or member id. |
+| `breaker.ts` | A circuit breaker per provider. Hard faults open it for 60 s at once; ambiguous faults open it after 3 within 60 s (see "Changes during the build"). Then it lets one trial call through (half-open). In memory, per server instance. |
+| `router.ts` | Rules-only intent routing: `find`, `recommend`, `my_loans`, `availability`, `hold`, `renew`, `general`. It returns the intent and the extracted query. No model is used. |
+| `tools.ts` | The tool definitions given to the model, with zod input schemas: `search_catalog`, `check_availability`, `my_loans`, `propose_hold` and `propose_renewal` (`get_work` is left out for now; see "Changes during the build"). No tool takes a user or member id. |
 | `sanitise.ts` | Treats book metadata as untrusted. It strips HTML and zero-width or control characters and caps fields (description 1,200 characters, title 300). Tool results are wrapped in delimited blocks. |
 | `prompt.ts` | The system prompt and the allow-list that builds model input. No names, emails or member ids reach a model. `my_loans` passes only titles, due dates and renewability, with a per-turn reference (`L1`, `L2`…) that the server maps back to the loan id; `propose_renewal` takes that reference. Client-sent history is the member's own text and is sanitised like any other input. |
 | `tokens.ts` | Parses `[[work:<id>]]` tokens, where ids look like `OL…W` or `kosha:<slug>`. Drops any token whose id did not come from a tool result in the same turn. |
@@ -65,7 +65,7 @@ Units:
 ## 4. API
 
 **`POST /api/v1/ai/chat`**
-- Signed in only. Body `{ message: string (1–500), history?: {role, text}[] (last 6 turns, each ≤ 1,000) }`.
+- Signed in only. Body `{ message: string (1–500), history?: {role, text}[] (at most 6 turns, each ≤ 1,000), mode?: "live" | "template" }`. `mode: "template"` is what the guided chips send.
 - Responds with `text/event-stream`.
 - Events, in order:
   1. `intent`: `{ intent }`;
@@ -74,6 +74,8 @@ Units:
   4. `proposal`: `{ actionId, kind, slip }`, one per proposal;
   5. `replace`: `{ text }`, sent only when a model failed mid-stream and the template took over;
   6. `done`: `{ source: "claude" | "groq" | "template" }`.
+  
+  An `error` event (`{ message }`) can also appear, followed by `done`, when the stream fails after it has started.
 - Errors before the stream starts are `problem+json`. Errors after it starts come as an `error` event followed by `done`.
 
 **`POST /api/v1/ai/actions/{id}/confirm`** and **`/cancel`**
@@ -88,7 +90,7 @@ Units:
 **Limits**
 - A new rate-limit bucket `ai`: 10 asks a minute per user.
 - A daily AI budget per persona session (`KOSHA_AI_TURNS_PER_DAY`, default 30). It is stored as a new `ai_turns` column on `demo_quota`. Past the budget, the turn is answered by the template rather than refused.
-- The template answer itself has no budget.
+- Only a live model turn spends the budget. A template-mode ask (`mode: "template"`) and an ask with no provider configured cost nothing.
 
 **Core**
 - A new `proposals.ts` holds `createProposal`, `confirmProposal`, `cancelProposal` and lazy expiry. Every one of them takes the `Actor`.
@@ -169,3 +171,49 @@ Room tokens: bg `#3A2A1C`, paper `#F7EEDB`, ink `#1C1A17`, accent `#B8913A`. The
 - Every hold or renewal the AI suggests is a slip that a person confirms. Confirming stamps the slip and files it into the pocket, and the hold shows on Home.
 - No member name, email or id appears in any model prompt (tested).
 - `pnpm lint`, `pnpm typecheck` and `pnpm test` pass.
+
+## Changes during the build (2026-12-10)
+
+The build changed several decisions made above. Where this section and an earlier one disagree, this section wins. The plan file (`docs/superpowers/plans/`) is left as the historical record.
+
+### Providers and the circuit breaker
+- **Default Groq model is `qwen/qwen3.8-27b`.** `llama-3.3-70b-versatile` no longer exists on Groq (it returns 404 `model_not_found`). In a live comparison qwen answered fastest (about 0.7 s to the first word); `openai/gpt-oss-120b` and `gpt-oss-20b` were slower or answered less well. `KOSHA_GROQ_MODEL` overrides it, and `KOSHA_CLAUDE_MODEL` does the same for Claude (default `claude-haiku-5-5`).
+- **Groq free-tier limit** is about 7,000 input tokens a minute. One ask uses roughly 1,000–2,200 input tokens after trimming, so expect a handful of live answers a minute. Past that Groq returns 429, the breaker pauses it and the template answers.
+- **Hard faults** (429, 5xx, 401, 403, timeouts and network errors) pause the provider at once for 60 s.
+- **Ambiguous faults** (an empty answer, another 4xx, a stream error, a dropped token, a false claim, an ungrounded answer or an invented date) pause the provider only after 3 within 60 s. The count resets after 60 s. A fault while the breaker is open, or a failed trial, re-opens it at once.
+- **Not counted as faults:**
+  - A caller abort or an abandoned stream releases the provider's trial request without changing the count.
+  - An empty search counts as a success for the provider, and the template answers.
+- **Steps:** a turn runs at most 3 model steps (`MAX_STEPS`), with at most 4 tool calls, to stay inside Groq's token budget.
+
+### Grounding guard
+- For every intent except `general`, the first model step must call a tool (`toolChoice: required`).
+- An answer is accepted only if it:
+  - cites at least one book that a tool returned in this turn;
+  - drops no tokens;
+  - makes no unbacked slip claim (a hold or renewal said to be done with no matching proposal);
+  - mentions no date that this turn's `my_loans` did not return.
+- Otherwise the template replaces it (one `replace` event, then the template's cards, proposals and `done`).
+- **Residual risk:** an invented plain-text title placed next to a real token can still pass, because plain text can't be checked against the tools.
+
+### Model tools
+- `get_work` is left out of the model's tool set until the Open Library pipeline fills the discovery data. `LibrarianTools.getWork` stays, because `check_availability` uses it.
+- `search_catalog` sends the model at most 5 books; the turn's cards can hold more.
+- History is capped at 4 turns (`MAX_HISTORY`). It carries book titles, not tokens, so the model never sees an id it might reuse without a lookup.
+
+### Router
+- The query is taken from the first sentence that leaves one. Initials and abbreviations such as Mr, Dr and Mrs do not end a sentence.
+- A purpose clause ("for my 12 year old cousin") is trimmed from the query.
+
+### API
+- Template-mode asks and asks with no provider cost no AI budget.
+- `my_loans` returns only the signed-in member's own loans, including for a librarian.
+
+### Room UI
+- A `replace` event swaps the shown text whatever the source, and cancels any template pacing.
+- A slip whose confirm is in flight survives a new question.
+- Leaving `/ask` aborts any work in progress.
+- History is sent with titles in place of tokens.
+
+### Motion catalogue
+Hover lift (−6 px, 300 ms) and FLIP (400 ms) are new values. The other differences from the artifact are listed under "Enquiry desk" in `docs/design/motion-catalogue.md`.

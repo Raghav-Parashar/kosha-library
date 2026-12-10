@@ -73,6 +73,11 @@ It resets the demo library in that database, so point it only at a throwaway dat
 | `KOSHA_LIBRARY_SLUG` | `central` | The library the API serves. |
 | `CRON_SECRET` | none | Enables `GET /api/v1/internal/demo-reset` with `Authorization: Bearer …` (Vercel Cron). |
 | `DEMO_ANCHOR` | `2026-12-09` | The demo's "today" for the seed and the reset. `today` uses the current date in IST. |
+| `ANTHROPIC_API_KEY` | none | Turns Claude on as the first provider in the chain. |
+| `GROQ_API_KEY` | none | Turns Groq on as the next provider. |
+| `KOSHA_CLAUDE_MODEL` | `claude-haiku-5-5` | Overrides Claude's model. |
+| `KOSHA_GROQ_MODEL` | `qwen/qwen3.8-27b` | Overrides Groq's model. |
+| `KOSHA_AI_TURNS_PER_DAY` | `30` | Live model turns per persona session per day. Past it the template answers. |
 
 ## What is in each package
 
@@ -171,6 +176,9 @@ Errors are RFC 9457 `application/problem+json` with a stable `code`, for example
 | GET | `/reports/kpis` | staff | Labelled `isDemo` |
 | GET | `/reports/buy-next?limit=` | staff | Ranked by holds per copy |
 | GET | `/reports/not-found-searches?days=&limit=` | staff | |
+| POST | `/ai/chat` | signed in | Body `{ message, history?, mode? }`. Streams server-sent events (see "AI librarian"). `mode: "template"` skips the models |
+| POST | `/ai/actions/{id}/confirm` | owner | Runs the pending hold or renewal with the session's actor; `Idempotency-Key` accepted |
+| POST | `/ai/actions/{id}/cancel` | owner | "Not now": cancels the pending proposal |
 | GET | `/internal/demo-reset` | cron | `Authorization: Bearer $CRON_SECRET`, compared in constant time; not in the OpenAPI document |
 
 Example session:
@@ -193,6 +201,33 @@ curl -c desk -H 'content-type: application/json' -d '{"persona":"ravi"}' localho
 curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)" -d '{"barcode":"KL24001","memberId":"<member id>"}' localhost:3000/api/v1/loans
 ```
 
+## AI librarian
+
+`packages/ai` answers the Ask room (spec: [Search and Ask Kosha](superpowers/specs/2026-12-10-search-ask-kosha-design.md)). It never writes to the library: it proposes, and a person confirms.
+
+- **Provider chain.** Claude when `ANTHROPIC_API_KEY` is set, then Groq when `GROQ_API_KEY` is set, and the fixed template always last. With no key every ask is answered by the template and `done.source` is `template`.
+  - Defaults are `claude-haiku-5-5` and `qwen/qwen3.8-27b`; override them with `KOSHA_CLAUDE_MODEL` and `KOSHA_GROQ_MODEL`. Groq's old default, `llama-3.3-70b-versatile`, no longer exists.
+  - Groq's free tier allows about 7,000 input tokens a minute, so only a handful of live answers fit in a minute. Past that Groq answers 429 and the template takes over.
+- **Circuit breaker.** One per provider, in memory per server instance. 429, 5xx, 401, 403, timeouts and network errors pause a provider for 60 s at once. Empty answers, other 4xx, stream errors and answers the guard rejects pause it only after 3 within 60 s. Then one trial call is let through.
+- **Grounding guard.** Library questions must call a tool first, and an answer is kept only if it cites a book a tool returned this turn, drops no tokens, claims no hold or renewal without a matching proposal and names no date `my_loans` didn't return. Otherwise the template replaces it.
+- **Budget.** `KOSHA_AI_TURNS_PER_DAY` (default 30) caps live model turns per persona session per day (`demo_quota.ai_turns`). Past it, the turn is answered by the template. Template-mode asks and asks with no provider cost nothing.
+- **Rate limit.** The `ai` bucket allows 10 asks a minute per user.
+- **Events.** `/ai/chat` sends `text/event-stream`:
+
+| Event | Data |
+|---|---|
+| `intent` | `{ intent }` |
+| `cards` | `{ items }`: the books tools returned; may repeat |
+| `text` | `{ delta }` |
+| `proposal` | `{ proposal }` with `actionId`, `kind` and the slip; one per proposal |
+| `replace` | `{ text }`: the template took over after text had started |
+| `error` | `{ message }`: the stream failed after it began; followed by `done` |
+| `done` | `{ source: "claude" \| "groq" \| "template" }` |
+
+- **Proposals.** `propose_hold` and `propose_renewal` write a pending `ai_action` row and return its id and the slip. It expires 30 minutes after creation. Confirm runs the hold or renewal with the session's actor, only for that member's own action (another's answers `not_found`), and counts against the demo write cap. Cancel is "Not now".
+- **PII allow-list.** A model sees only the system instructions, the member's own words (sanitised; the last 4 history turns, with titles in place of book tokens) and tool data built from an allow-list of fields: book id, title, author, year, call number and counts; for loans, a per-turn ref (`L1`…), title, due date and overdue flag. No name, email or member id reaches a model, and no tool takes one. Book metadata is stripped of HTML and control characters.
+- **Tools.** `search_catalog` (at most 5 books to the model), `check_availability`, `my_loans` (the signed-in member's own loans only), `propose_hold` and `propose_renewal`; at most 4 calls and 3 steps per turn. `get_work` is held back until the Open Library pipeline fills the discovery data.
+
 ## Guards
 
 - **Origin:** writes with an `Origin` header that isn't trusted get a 403. Cookies are also `SameSite=Lax`.
@@ -204,6 +239,6 @@ curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)
 
 - Semantic search (query embeddings plus `work_embedding`) and reciprocal-rank fusion with the keyword and trigram results; age-band filtering inside the query.
 - The pipelines that fill the discovery database from Open Library (real work ids, ISBNs, covers, descriptions) and compute `work_sim`.
-- AI endpoints (`ai/chat`, `ai/actions/:id/confirm`) using `ai_action`; `packages/ai` is still empty.
+- Semantic tools for the librarian (`get_work` with subjects and descriptions, `similar_works`) and the answer cache, once the pipelines above exist.
 - `members`, `purchase-requests` and `catalog/isbn` / `catalog/drafts` endpoints; sending notifications (the outbox fills but nothing sends it); a daily cron for `expireReadyHolds` and `unlinkReturnedLoans`.
 - An Upstash rate limiter for serverless deployments.

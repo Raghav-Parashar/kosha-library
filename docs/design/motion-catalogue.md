@@ -136,8 +136,18 @@ Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod
 - Typing the query into the holder: 24 ms per character (demo or replay only; live typing is the user's own).
 - Riffle: results go from opacity 0, `translateY(26px) rotate(−1deg)` to rest over 500 ms with `arrive`, delay k × 90 ms, at most 8 cards.
 - Voice: the main answer starts 400 ms after the cards and streams word by word into an `aria-live=polite` region. Demo pacing is 55 ms per word for the main answer, then 40 ms per word for the secondary sentence after +200 ms. Live answers stream at the model's pace.
-- Card hover: lift.
-- Reorder: FLIP.
+- Card hover: lift −6 px over 300 ms with `arrive`.
+- Reorder: FLIP over 400 ms with `arrive`.
+
+**⚠ Changed from the artifact (Search and Ask Kosha):**
+- **Hover lift** (−6 px, 300 ms, `arrive`) and **FLIP reorder** (400 ms, `arrive`) are new: the artifact promised them but didn't build them.
+- **The riffle is capped at 8,** as the spec says. The artifact never showed more than 3.
+- **Typing pacing is 24 ms per character** (the live section), not the mock's 22.
+- **The riffle uses 26 px / −1° / 500 ms** (the live section), not the mock's 30 px / −2° / 520 ms.
+- **The stamp date comes from the confirmed hold or loan,** not the artifact's fixed "09 DEC".
+- **Every count, shelf mark and wait comes from the database.** The artifact's demo figures (for example "~9 days · 4th in line") are not used, and waits always say "about" and "(demo estimate)".
+- **Slip fields never show the member's name.** The artifact showed "member Aisha S.".
+- **Choosing a card asks about that book** ("Is … available?") until the Book page exists.
 
 ## Pockets (My shelf)
 - Slip card on hover: `translateY(−14px)` over 0.5s with `arrive`.
