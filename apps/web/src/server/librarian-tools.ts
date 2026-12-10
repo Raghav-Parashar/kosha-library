@@ -114,7 +114,12 @@ export function librarianToolsFor(
           }
         } catch (err) {
           // The discovery database is optional, but say when it fails.
-          console.warn("[ai] discovery lookup failed", err);
+          // Log only the error type: a pg error can carry the host and user.
+          const e = err as { name?: unknown; code?: unknown } | null;
+          console.warn("[ai] discovery lookup failed", {
+            name: e?.name,
+            ...(e?.code !== undefined && { code: e.code }),
+          });
         }
       }
       const wait = w.waitForNewHold;
