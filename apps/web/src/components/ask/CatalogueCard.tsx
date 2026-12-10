@@ -37,7 +37,7 @@ export function CatalogueCard({
       type="button"
       className="catalogue-card"
       onClick={() => onAsk(card)}
-      aria-label={`${card.title} by ${card.authorLine}. ${status.statusText}. Ask about this book.`}
+      aria-label={`${card.title} by ${card.authorLine}${card.callNumber ? `, ${card.callNumber}` : ""}. ${status.statusText}. Ask about this book.`}
     >
       <MiniCover card={card} />
       <span className="block">

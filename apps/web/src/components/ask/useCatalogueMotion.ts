@@ -18,13 +18,16 @@ export function useCatalogueMotion(
     const items = [...el.querySelectorAll<HTMLElement>("[data-key]")];
     const R = MOTION.enquiry.riffle;
     const F = MOTION.enquiry.flip;
+    // Settle any running animation first, then measure every item once, before animating any.
+    for (const item of items) for (const a of item.getAnimations()) a.cancel();
+    const tops = items.map((i) => i.getBoundingClientRect().top);
     if (!prefersReducedMotion()) {
       let k = 0;
-      for (const item of items) {
-        const top = item.getBoundingClientRect().top;
+      items.forEach((item, i) => {
+        const top = tops[i] as number;
         const was = before.current.get(item.dataset.key as string);
         if (was === undefined) {
-          if (k >= R.max) continue;
+          if (k >= R.max) return;
           item.animate(
             [
               {
@@ -40,7 +43,7 @@ export function useCatalogueMotion(
               fill: "backwards",
             },
           );
-        } else if (was !== top) {
+        } else if (Math.abs(was - top) > 0.5) {
           item.animate(
             [
               { transform: `translateY(${was - top}px)` },
@@ -52,13 +55,10 @@ export function useCatalogueMotion(
             },
           );
         }
-      }
+      });
     }
     before.current = new Map(
-      items.map((i) => [
-        i.dataset.key as string,
-        i.getBoundingClientRect().top,
-      ]),
+      items.map((item, i) => [item.dataset.key as string, tops[i] as number]),
     );
   }, [signature]);
 }

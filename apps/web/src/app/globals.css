@@ -763,4 +763,8 @@ html.no-grain body::before {
   .skylight {
     animation: none !important;
   }
+  .catalogue-card:hover,
+  .catalogue-card:focus-visible {
+    transform: none;
+  }
 }

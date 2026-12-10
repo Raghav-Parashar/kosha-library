@@ -32,6 +32,53 @@ describe("readEvents", () => {
   });
 });
 
+describe("readEvents robustness", () => {
+  const collect = async (res: Response) => {
+    const out = [];
+    for await (const e of readEvents(res)) out.push(e);
+    return out;
+  };
+  it("accepts CRLF line endings", async () => {
+    const out = await collect(
+      streamOf(['event: text\r\ndata: {"type":"text","delta":"a"}\r\n\r\n']),
+    );
+    expect(out).toEqual([{ type: "text", delta: "a" }]);
+  });
+  it("parses a final event with no trailing blank line", async () => {
+    const out = await collect(
+      streamOf(['data: {"type":"done","source":"template"}']),
+    );
+    expect(out).toEqual([{ type: "done", source: "template" }]);
+  });
+  it("skips one malformed block between good ones", async () => {
+    const out = await collect(
+      streamOf([
+        'data: {"type":"text","delta":"a"}\n\ndata: {oops\n\ndata: {"type":"text","delta":"b"}\n\n',
+      ]),
+    );
+    expect(out).toEqual([
+      { type: "text", delta: "a" },
+      { type: "text", delta: "b" },
+    ]);
+  });
+  it("keeps a multi-byte character split across chunks", async () => {
+    const bytes = new TextEncoder().encode(
+      'data: {"type":"text","delta":"₹ नमस्ते"}\n\n',
+    );
+    const cut = bytes.indexOf(0xe2) + 1;
+    const res = new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(bytes.slice(0, cut));
+          c.enqueue(bytes.slice(cut));
+          c.close();
+        },
+      }),
+    );
+    expect(await collect(res)).toEqual([{ type: "text", delta: "₹ नमस्ते" }]);
+  });
+});
+
 const ROBOT = {
   workId: "kosha:the-wild-robot",
   editionId: "e1",
