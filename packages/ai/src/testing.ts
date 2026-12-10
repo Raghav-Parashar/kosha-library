@@ -29,7 +29,7 @@ const finish = (unified: "stop" | "tool-calls") => ({
 
 export function scriptedModel(
   steps: ScriptStep[],
-  opts: { throwOnCall?: Error; delayMs?: number } = {},
+  opts: { throwOnCall?: Error; delayMs?: number; chunkDelayMs?: number } = {},
 ) {
   const prompts: unknown[] = [];
   let i = 0;
@@ -64,7 +64,7 @@ export function scriptedModel(
         stream: simulateReadableStream({
           chunks,
           initialDelayInMs: opts.delayMs ?? 0,
-          chunkDelayInMs: 0,
+          chunkDelayInMs: opts.chunkDelayMs ?? 0,
         }),
       } as never;
     },
@@ -73,11 +73,19 @@ export function scriptedModel(
 }
 
 export function rateLimited(): Error {
+  return apiError(429, "Rate limit");
+}
+
+export function unauthorised(): Error {
+  return apiError(401, "Invalid API key");
+}
+
+function apiError(statusCode: number, message: string): Error {
   return new APICallError({
-    message: "Rate limit",
+    message,
     url: "https://api.groq.com/openai/v1/chat/completions",
     requestBodyValues: {},
-    statusCode: 429,
-    isRetryable: true,
+    statusCode,
+    isRetryable: statusCode === 429,
   });
 }

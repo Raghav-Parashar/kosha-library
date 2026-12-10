@@ -33,7 +33,10 @@ export interface LibrarianOptions {
 }
 
 /** Rate limits and server errors open the breaker; so do timeouts and network failures. */
+class EmptyAnswerError extends Error {}
+
 function isTransient(err: unknown): boolean {
+  if (err instanceof EmptyAnswerError) return false;
   if (APICallError.isInstance(err)) {
     const s = err.statusCode ?? 0;
     return s === 429 || s >= 500;
@@ -81,6 +84,8 @@ export async function* runLibrarian(
       const state = newTurnState();
       const filter = new TokenFilter(() => new Set(state.cards.keys()));
       let text = "";
+      // Every attempt ends in exactly one of success, failure or release.
+      let settled = false;
       try {
         const result = streamText({
           model: p.model,
@@ -106,6 +111,14 @@ export async function* runLibrarian(
             }
           } else if (part.type === "error") {
             throw part.error;
+          } else if (part.type === "abort") {
+            if (o.signal?.aborted) {
+              // The caller went away: nothing more to say, and no verdict on the provider.
+              o.breaker.release(p.name);
+              settled = true;
+              return;
+            }
+            throw new Error("stream aborted (timeout)");
           }
         }
         const tail = filter.flush();
@@ -113,8 +126,9 @@ export async function* runLibrarian(
           text += tail;
           yield { type: "text", delta: tail };
         }
-        if (!text.trim()) throw new Error("empty answer");
+        if (!text.trim()) throw new EmptyAnswerError("empty answer");
         o.breaker.success(p.name);
+        settled = true;
         const ids = new Set(referencedIds(text));
         const cards = [...state.cards.values()].filter((c) =>
           ids.has(c.workId),
@@ -123,10 +137,15 @@ export async function* runLibrarian(
         return;
       } catch (err) {
         if (isTransient(err)) o.breaker.failure(p.name);
+        else o.breaker.release(p.name);
+        settled = true;
         if (text) {
           yield* fromTemplate(route, o.tools, true);
           return;
         }
+      } finally {
+        // The consumer abandoned the generator mid-attempt.
+        if (!settled) o.breaker.release(p.name);
       }
     }
   }

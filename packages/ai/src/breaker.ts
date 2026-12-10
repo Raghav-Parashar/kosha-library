@@ -21,6 +21,12 @@ export class CircuitBreaker {
     this.open.delete(name);
   }
 
+  /** Ends a trial that proved nothing: stays open, so the next call after the cool-off may try. */
+  release(name: string): void {
+    const s = this.open.get(name);
+    if (s) s.trial = false;
+  }
+
   failure(name: string): void {
     this.open.set(name, { until: this.now() + this.openMs, trial: false });
   }

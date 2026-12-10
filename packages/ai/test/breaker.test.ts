@@ -15,6 +15,16 @@ describe("CircuitBreaker", () => {
     expect(b.canTry("groq")).toBe(true);
   });
 
+  it("lets another trial through after a released trial", () => {
+    let t = 0;
+    const b = new CircuitBreaker(60_000, () => t);
+    b.failure("groq");
+    t = 60_001;
+    expect(b.canTry("groq")).toBe(true);
+    b.release("groq");
+    expect(b.canTry("groq")).toBe(true);
+  });
+
   it("keeps providers separate", () => {
     const b = new CircuitBreaker(60_000, () => 0);
     b.failure("groq");
