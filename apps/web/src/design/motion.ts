@@ -125,6 +125,12 @@ export const MOTION = {
 
   enquiry: {
     typeMsPerChar: 24,
+    /** Search as you type: wait this long after the last keystroke. */
+    searchDebounce: 150,
+    /** Cards lift on hover and focus (DESIGN.md §4 Cursor). Not in the artifact: new values. */
+    lift: { y: -6, duration: 300, ease: EASE.arrive },
+    /** Result reorder (DESIGN.md §4 Build: FLIP). Not in the artifact: new values. */
+    flip: { duration: 400, ease: EASE.arrive },
     riffle: {
       y: 26,
       rotate: -1,
@@ -275,6 +281,8 @@ export function motionCssVars(): Record<string, string> {
     "--mark-pages-delay": `${MOTION.mark.pages.delay}ms`,
     "--mark-ribbon-ms": `${MOTION.mark.ribbon.duration}ms`,
     "--mark-ribbon-delay": `${MOTION.mark.ribbon.delay}ms`,
+    "--card-lift": `${MOTION.enquiry.lift.y}px`,
+    "--card-lift-ms": `${MOTION.enquiry.lift.duration}ms`,
     "--spine-tilt-ms": `${MOTION.spine.tilt.duration}ms`,
     "--ribbon-drop-ms": `${MOTION.ribbonDrop.duration}ms`,
     "--ribbon-drop-h": `${MOTION.ribbonDrop.height}px`,
