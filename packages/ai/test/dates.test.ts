@@ -69,10 +69,9 @@ describe("dateAllowed", () => {
     expect(dateAllowed({ year: null, month: 12, day: 14 }, tools)).toBe(false);
   });
 
-  it("lets a day the member wrote without a year be echoed in any form", () => {
-    const echoed = new Set(["--12-15"]);
-    expect(dateAllowed({ year: null, month: 12, day: 15 }, echoed)).toBe(true);
-    expect(dateAllowed({ year: 2026, month: 12, day: 15 }, echoed)).toBe(true);
-    expect(dateAllowed({ year: null, month: 11, day: 15 }, echoed)).toBe(false);
+  it("gives a year-less key no power over other years", () => {
+    // Member-written dates live in their own set and are matched exactly (librarian.ts).
+    const keys = new Set(["--12-15"]);
+    expect(dateAllowed({ year: 2027, month: 12, day: 15 }, keys)).toBe(false);
   });
 });

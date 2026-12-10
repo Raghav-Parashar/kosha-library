@@ -16,11 +16,13 @@ export interface TurnState {
   cards: Map<string, BookCard>;
   proposals: Proposal[];
   calls: number;
-  /**
-   * Dates an answer may name (dateKey): local dates tools returned this turn, and dates the
-   * member wrote in this turn's message.
-   */
+  /** Local dates (YYYY-MM-DD) tools returned this turn: see dateAllowed. */
   dates: Set<string>;
+  /**
+   * Dates the member wrote in this turn's message, as dateKey: the answer may echo each one only
+   * exactly as written (with the same year, or with no year when the member gave none).
+   */
+  echoDates: Set<string>;
   /** Waits tools returned this turn: the only waits an answer may give. */
   waits: ToolWait[];
 }
@@ -31,6 +33,7 @@ export function newTurnState(): TurnState {
     proposals: [],
     calls: 0,
     dates: new Set(),
+    echoDates: new Set(),
     waits: [],
   };
 }

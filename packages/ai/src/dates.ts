@@ -66,24 +66,23 @@ export function mentionedDates(text: string): DateMention[] {
 }
 
 /**
- * A date as an allow-list key: "2026-12-05" (a local date, as tools return them), or "--12-05"
- * (ISO 8601's day and month with no year) when the member wrote no year.
+ * A date as written, as a key: "2026-12-05" (a local date, as tools return them), or "--12-05"
+ * (ISO 8601's day and month with no year) when no year was written.
  */
 export function dateKey(d: DateMention): string {
   return `${d.year === null ? "-" : d.year}-${pad(d.month)}-${pad(d.day)}`;
 }
 
 /**
- * True when a date in the answer names an allowed day. A written year must match; with no year,
- * the day and month must. A day the member wrote with no year may be echoed with any year.
+ * True when a date in the answer names a day a tool returned (`allowed` holds full local dates).
+ * A written year must match; with no year, the day and month must.
  */
 export function dateAllowed(
   d: DateMention,
   allowed: ReadonlySet<string>,
 ): boolean {
-  const dayMonth = `-${pad(d.month)}-${pad(d.day)}`;
-  if (allowed.has(`-${dayMonth}`)) return true;
   if (d.year !== null) return allowed.has(dateKey(d));
+  const dayMonth = `-${pad(d.month)}-${pad(d.day)}`;
   for (const key of allowed) if (key.endsWith(dayMonth)) return true;
   return false;
 }

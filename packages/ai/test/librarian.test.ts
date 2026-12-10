@@ -1261,6 +1261,36 @@ describe("dates (L1, L2)", () => {
     expect(done(ev)).toEqual({ type: "done", source: "groq" });
   });
 
+  it.each([
+    ["15 Dec 2027", "is anything due 15 Dec?"],
+    ["15 Dec", "is anything due 15 Dec 2026?"],
+    ["15 Dec 2027", "is anything due 15 Dec 2026?"],
+  ])("replaces %j when the member wrote %j: echoes must be exact", async (said, asked) => {
+    const ev = await modelTurn(
+      [
+        { tools: [{ name: "my_loans", input: {} }] },
+        {
+          text: `Nothing is due ${said}. [[work:kosha:clean-code]] is due 13 Dec.`,
+        },
+      ],
+      asked,
+    );
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+  });
+
+  it("keeps a member's dated echo with the same year", async () => {
+    const ev = await modelTurn(
+      [
+        { tools: [{ name: "my_loans", input: {} }] },
+        {
+          text: "Nothing is due 15 Dec 2026. [[work:kosha:clean-code]] is due 13 Dec.",
+        },
+      ],
+      "is anything due 15 Dec 2026?",
+    );
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+  });
+
   it("lets the answer echo a date the member wrote", async () => {
     const ev = await modelTurn(
       [

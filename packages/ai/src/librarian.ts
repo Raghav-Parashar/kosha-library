@@ -2,7 +2,12 @@
 // 30 s total), fall back to the template. Yields intent → cards → text → proposal → done.
 import { APICallError, isStepCount, streamText } from "ai";
 import type { CircuitBreaker, FaultKind } from "./breaker";
-import { dateAllowed, dateKey, mentionedDates } from "./dates";
+import {
+  type DateMention,
+  dateAllowed,
+  dateKey,
+  mentionedDates,
+} from "./dates";
 import { INSTRUCTIONS, modelMessages } from "./prompt";
 import type { ProviderEntry } from "./providers";
 import { type Route, routeMessage } from "./router";
@@ -87,8 +92,8 @@ export type Verdict = "ok" | "fault" | "no-results";
  * - it lost a token to the filter (a book no tool returned this turn, often an id from history),
  *   so the sentence reads broken;
  * - it claims a hold or renewal that no proposal of the same kind backs;
- * - it names a date that neither this turn's tools returned nor the member wrote this turn (an
- *   invented due date); a written year must match too;
+ * - it names a date no tool returned this turn (a written year must match too), unless it echoes
+ *   a date the member wrote this turn exactly as written (an invented due date);
  * - it gives a wait (see waits.ts) that no tool returned this turn;
  * - it is a library answer (any intent but general) that is not grounded: no tool ran, or it
  *   names no book a tool returned. Plain-text titles can't be checked, so a library answer must
@@ -104,8 +109,9 @@ export function acceptable(
 ): Verdict {
   if (droppedTokens > 0) return "fault";
   if (unbackedClaim(answer, state.proposals)) return "fault";
-  if (mentionedDates(answer).some((d) => !dateAllowed(d, state.dates)))
-    return "fault";
+  const dated = (d: DateMention) =>
+    dateAllowed(d, state.dates) || state.echoDates.has(dateKey(d));
+  if (!mentionedDates(answer).every(dated)) return "fault";
   if (checkWaits(answer, state.waits) === "fault") return "fault";
   if (route.intent === "general") return "ok";
   if (state.calls === 0) return "fault";
@@ -189,8 +195,8 @@ export async function* runLibrarian(
     for (const p of o.providers) {
       if (!o.breaker.canTry(p.name)) continue;
       const state = newTurnState();
-      // Echoing a date the member wrote is no invention.
-      for (const d of mentionedDates(message)) state.dates.add(dateKey(d));
+      // Echoing a date the member wrote is no invention, but only exactly as written.
+      for (const d of mentionedDates(message)) state.echoDates.add(dateKey(d));
       const allowed = () => new Set(state.cards.keys());
       let filter = new TokenFilter(allowed);
       // Everything sent so far, and what the current step has sent: only the last step's
