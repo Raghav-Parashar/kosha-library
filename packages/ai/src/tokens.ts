@@ -29,6 +29,7 @@ export function stripUnknownTokens(
 /** Filters a text stream: holds back a possible partial token until it is complete. */
 export class TokenFilter {
   private buf = "";
+  private lastWasSpace = false;
 
   constructor(private readonly allowed: () => ReadonlySet<string>) {}
 
@@ -37,13 +38,20 @@ export class TokenFilter {
     const cut = this.safeCut(this.buf);
     const out = this.buf.slice(0, cut);
     this.buf = this.buf.slice(cut);
-    return out ? stripUnknownTokens(out, this.allowed()) : "";
+    return out ? this.emit(stripUnknownTokens(out, this.allowed())) : "";
   }
 
   flush(): string {
     const out = stripUnknownTokens(this.buf, this.allowed());
     this.buf = "";
-    return out;
+    return this.emit(out);
+  }
+
+  /** Collapses a space left by a dropped token onto the space already sent. */
+  private emit(out: string): string {
+    const text = this.lastWasSpace ? out.replace(/^ +/, "") : out;
+    if (text) this.lastWasSpace = text.endsWith(" ");
+    return text;
   }
 
   private safeCut(s: string): number {

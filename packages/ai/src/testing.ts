@@ -1,0 +1,83 @@
+// A scripted mock model for tests: each doStream call plays the next step.
+import { APICallError, simulateReadableStream } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+
+export interface ScriptStep {
+  /** Tool calls for this step; the step then ends with finish reason tool-calls. */
+  tools?: { name: string; input: unknown }[];
+  /** Text for this step, streamed word by word. */
+  text?: string;
+  /** Emit an error part after this many words of `text`. */
+  failAfterWords?: number;
+}
+
+const usage = {
+  inputTokens: {
+    total: 1,
+    noCache: 1,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
+  outputTokens: { total: 1, text: 1, reasoning: undefined },
+};
+const finish = (unified: "stop" | "tool-calls") => ({
+  type: "finish",
+  finishReason: { unified, raw: undefined },
+  logprobs: undefined,
+  usage,
+});
+
+export function scriptedModel(
+  steps: ScriptStep[],
+  opts: { throwOnCall?: Error; delayMs?: number } = {},
+) {
+  const prompts: unknown[] = [];
+  let i = 0;
+  const model = new MockLanguageModelV4({
+    doStream: async (options: { prompt: unknown }) => {
+      prompts.push(options.prompt);
+      if (opts.throwOnCall) throw opts.throwOnCall;
+      const step = steps[Math.min(i++, steps.length - 1)] ?? {};
+      const chunks: unknown[] = [];
+      if (step.tools?.length) {
+        for (const [k, t] of step.tools.entries()) {
+          chunks.push({
+            type: "tool-call",
+            toolCallId: `call-${i}-${k}`,
+            toolName: t.name,
+            input: JSON.stringify(t.input),
+          });
+        }
+        chunks.push(finish("tool-calls"));
+      } else {
+        chunks.push({ type: "text-start", id: "t" });
+        const words = (step.text ?? "").split(/(?<= )/);
+        words.forEach((w, k) => {
+          if (step.failAfterWords === k)
+            chunks.push({ type: "error", error: new Error("stream broke") });
+          chunks.push({ type: "text-delta", id: "t", delta: w });
+        });
+        chunks.push({ type: "text-end", id: "t" });
+        chunks.push(finish("stop"));
+      }
+      return {
+        stream: simulateReadableStream({
+          chunks,
+          initialDelayInMs: opts.delayMs ?? 0,
+          chunkDelayInMs: 0,
+        }),
+      } as never;
+    },
+  } as never);
+  return { model, prompts };
+}
+
+export function rateLimited(): Error {
+  return new APICallError({
+    message: "Rate limit",
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    requestBodyValues: {},
+    statusCode: 429,
+    isRetryable: true,
+  });
+}

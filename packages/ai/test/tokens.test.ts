@@ -60,6 +60,13 @@ describe("work tokens", () => {
     expect(f.flush()).toBe("");
   });
 
+  it("does not leave a double space where a dropped token sat between chunks", () => {
+    const f = new TokenFilter(() => allowed);
+    expect(f.push("or ")).toBe("or ");
+    expect(f.push("[[work:OL999W]] ")).toBe("");
+    expect(f.push("today.")).toBe("today.");
+  });
+
   it("releases an unclosed [[ after 140 characters", () => {
     const f = new TokenFilter(() => allowed);
     expect(f.push(`[[${"x".repeat(150)}`)).toBe(`[[${"x".repeat(150)}`);
