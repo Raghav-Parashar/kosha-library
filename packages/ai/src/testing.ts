@@ -32,10 +32,13 @@ export function scriptedModel(
   opts: { throwOnCall?: Error; delayMs?: number; chunkDelayMs?: number } = {},
 ) {
   const prompts: unknown[] = [];
+  /** Every doStream call's options (prompt, tools, toolChoice…), in order. */
+  const calls: { prompt: unknown; toolChoice?: unknown }[] = [];
   let i = 0;
   const model = new MockLanguageModelV4({
-    doStream: async (options: { prompt: unknown }) => {
+    doStream: async (options: { prompt: unknown; toolChoice?: unknown }) => {
       prompts.push(options.prompt);
+      calls.push(options);
       if (opts.throwOnCall) throw opts.throwOnCall;
       const step = steps[Math.min(i++, steps.length - 1)] ?? {};
       const chunks: unknown[] = [];
@@ -68,7 +71,7 @@ export function scriptedModel(
       } as never;
     },
   } as never);
-  return { model, prompts };
+  return { model, prompts, calls };
 }
 
 export function rateLimited(): Error {

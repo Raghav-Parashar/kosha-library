@@ -8,7 +8,7 @@ import { type Route, routeMessage } from "./router";
 import { cleanText, LIMITS } from "./sanitise";
 import { templateAnswer } from "./template";
 import { referencedIds, TokenFilter } from "./tokens";
-import { librarianToolSet, newTurnState } from "./tools";
+import { librarianToolSet, newTurnState, type TurnState } from "./tools";
 import type {
   BookCard,
   LibrarianEvent,
@@ -55,6 +55,29 @@ export function unbackedClaim(text: string, proposals: Proposal[]): boolean {
     if (!hold && !renew) return made.size === 0;
     return (hold && !made.has("hold")) || (renew && !made.has("renew"));
   });
+}
+
+/**
+ * Whether the final answer may be shown (spec §7 step 3). It is refused when:
+ * - it lost a token to the filter (a book no tool returned this turn, often an id from history),
+ *   so the sentence reads broken;
+ * - it is a library answer (any intent but general) that is not grounded: no tool ran this turn,
+ *   or it names no book a tool returned. Plain-text titles and dates can't be checked, so a
+ *   library answer must carry at least one real token;
+ * - it claims a hold or renewal that no proposal of the same kind backs.
+ */
+export function acceptable(
+  answer: string,
+  route: Route,
+  state: TurnState,
+  droppedTokens: number,
+): boolean {
+  if (droppedTokens > 0) return false;
+  if (route.intent !== "general") {
+    if (state.calls === 0) return false;
+    if (!referencedIds(answer).some((id) => state.cards.has(id))) return false;
+  }
+  return !unbackedClaim(answer, state.proposals);
 }
 
 export interface LibrarianOptions {
@@ -148,6 +171,11 @@ export async function* runLibrarian(
           tools: librarianToolSet(o.tools, state),
           // Three steps keep one ask inside Groq's free-tier input-token budget.
           stopWhen: isStepCount(MAX_STEPS),
+          // A library question is looked up before it is answered; later steps choose freely.
+          prepareStep: ({ stepNumber }) =>
+            stepNumber === 0 && route.intent !== "general"
+              ? { toolChoice: "required" }
+              : {},
           maxRetries: 0,
           temperature: 0.3,
           timeout: o.timeouts ?? TIMEOUTS,
@@ -208,16 +236,8 @@ export async function* runLibrarian(
           yield* fromTemplate(route, o.tools, text !== "");
           return;
         }
-        if (stepDropped > 0) {
-          // The answer named a book no tool returned this turn (often an id from history):
-          // with the token gone the sentence reads broken, so the template answers.
-          o.breaker.failure(p.name, "ambiguous");
-          settled = true;
-          yield* fromTemplate(route, o.tools, true);
-          return;
-        }
-        if (unbackedClaim(answer, state.proposals)) {
-          // The model claimed a slip it never made: the template makes proposals properly.
+        if (!acceptable(answer, route, state, stepDropped)) {
+          // One verdict per turn: one failure, one replace, the template answers.
           o.breaker.failure(p.name, "ambiguous");
           settled = true;
           yield* fromTemplate(route, o.tools, true);

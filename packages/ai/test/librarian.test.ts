@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CircuitBreaker } from "../src/breaker";
 import { runLibrarian } from "../src/librarian";
 import { apiError, rateLimited, scriptedModel } from "../src/testing";
@@ -57,6 +57,128 @@ describe("runLibrarian", () => {
     expect(done(ev)).toEqual({ type: "done", source: "groq" });
     const last = ev.filter((e) => e.type === "cards").at(-1);
     expect(last).toMatchObject({ items: [{ workId: "kosha:the-wild-robot" }] });
+  });
+
+  it("makes the model look something up before it answers a library question", async () => {
+    const { tools } = fakeTools();
+    const { model, calls } = scriptedModel([
+      { tools: [{ name: "my_loans", input: {} }] },
+      { text: "You have [[work:kosha:godaan]] out." },
+    ]);
+    await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "What do I have out right now?",
+      }),
+    );
+    expect(calls[0]?.toolChoice).toEqual({ type: "required" });
+    expect(calls[1]?.toolChoice).toEqual({ type: "auto" });
+  });
+
+  it("replaces loans named in plain text without a lookup", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const { model } = scriptedModel([
+      {
+        text: "You have three books out: Clean Code (due 13 Dec), The Pragmatic Programmer (due 20 Dec), and Refactoring (due 27 Dec).",
+      },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker,
+        tools,
+        message: "What do I have out right now?",
+      }),
+    );
+    expect(ev.filter((e) => e.type === "replace")).toHaveLength(1);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(breaker.canTry("groq")).toBe(true); // ambiguous: one of three
+  });
+
+  it("replaces an answer that looked things up but names no book from them", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const failure = vi.spyOn(breaker, "failure");
+    const { model } = scriptedModel([
+      { tools: [{ name: "my_loans", input: {} }] },
+      {
+        text: "You have The Pragmatic Programmer out, due 20 Dec.",
+      },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker,
+        tools,
+        message: "What do I have out right now?",
+      }),
+    );
+    expect(ev.filter((e) => e.type === "replace")).toHaveLength(1);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(failure).toHaveBeenCalledTimes(1);
+    expect(failure).toHaveBeenCalledWith("groq", "ambiguous");
+  });
+
+  it("keeps an answer grounded in this turn's tools", async () => {
+    const { tools } = fakeTools();
+    const { model } = scriptedModel([
+      { tools: [{ name: "my_loans", input: {} }] },
+      {
+        text: "You have [[work:kosha:godaan]], due 10 Dec, and [[work:kosha:clean-code]], due 13 Dec.",
+      },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "What do I have out right now?",
+      }),
+    );
+    expect(ev.some((e) => e.type === "replace")).toBe(false);
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+  });
+
+  it("lets a general answer go without tools or books", async () => {
+    const { tools } = fakeTools();
+    const { model, calls } = scriptedModel([
+      { text: "Hello! Ask me about any book in the library." },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "hello",
+      }),
+    );
+    expect(calls[0]?.toolChoice).toEqual({ type: "auto" });
+    expect(text(ev)).toBe("Hello! Ask me about any book in the library.");
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+  });
+
+  it("records one failure and one replace when an answer breaks several rules", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const failure = vi.spyOn(breaker, "failure");
+    const { model } = scriptedModel([
+      { tools: [{ name: "search_catalog", input: { query: "klara" } }] },
+      { text: "I've placed a hold on [[work:OL999W]] for you." },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker,
+        tools,
+        message: "Can you hold Klara and the Sun for me?",
+      }),
+    );
+    expect(ev.filter((e) => e.type === "replace")).toHaveLength(1);
+    expect(failure).toHaveBeenCalledTimes(1);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
   });
 
   it("never shows an invented token, and replaces the answer it broke", async () => {
@@ -130,13 +252,16 @@ describe("runLibrarian", () => {
     const { model } = scriptedModel([
       {
         tools: [
+          { name: "search_catalog", input: { query: "klara" } },
           {
             name: "propose_hold",
             input: { workId: "kosha:klara-and-the-sun" },
           },
         ],
       },
-      { text: "I’ve filled in a slip for you." },
+      {
+        text: "I’ve filled in a slip for [[work:kosha:klara-and-the-sun]].",
+      },
     ]);
     const ev = await collect(
       runLibrarian({
@@ -146,8 +271,9 @@ describe("runLibrarian", () => {
         message: "reserve klara",
       }),
     );
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
     expect(ev.filter((e) => e.type === "proposal")).toHaveLength(1);
-    expect(calls).toEqual(["hold:kosha:klara-and-the-sun"]);
+    expect(calls).toEqual(["search:klara", "hold:kosha:klara-and-the-sun"]);
   });
 
   it("caps tool calls at four per turn", async () => {
@@ -347,7 +473,11 @@ describe("runLibrarian", () => {
   it("ends the turn with the template on an empty answer", async () => {
     const { tools } = fakeTools();
     const breaker = new CircuitBreaker();
-    const first = scriptedModel([{ text: "" }]);
+    // It looked Godaan up (a library question must), then said nothing.
+    const first = scriptedModel([
+      { tools: [{ name: "search_catalog", input: { query: "godaan" } }] },
+      { text: "" },
+    ]);
     const second = scriptedModel([{ text: "From the second provider." }]);
     const ev = await collect(
       runLibrarian({
@@ -360,7 +490,13 @@ describe("runLibrarian", () => {
         message: "Do you have Godaan?",
       }),
     );
-    expect(ev.map((e) => e.type)).toEqual(["intent", "cards", "text", "done"]);
+    expect(ev.map((e) => e.type)).toEqual([
+      "intent",
+      "cards",
+      "cards",
+      "text",
+      "done",
+    ]);
     expect(done(ev)).toEqual({ type: "done", source: "template" });
     expect(second.prompts).toHaveLength(0);
     expect(breaker.canTry("claude")).toBe(true); // ambiguous: one of three
@@ -562,7 +698,8 @@ describe("runLibrarian", () => {
     const { tools } = fakeTools();
     const { model } = scriptedModel([
       { tools: [{ name: "search_catalog", input: { query: "robot" } }] },
-      { text: said },
+      // A grounded first sentence, so only the claim check is under test.
+      { text: `[[work:kosha:the-wild-robot]] is on the shelf. ${said}` },
     ]);
     const ev = await collect(
       runLibrarian({
@@ -626,8 +763,15 @@ describe("runLibrarian", () => {
   it("keeps a renewal claim that a renewal slip backs", async () => {
     const { tools } = fakeTools();
     const { model } = scriptedModel([
-      { tools: [{ name: "propose_renewal", input: { loanRef: "L1" } }] },
-      { text: "I've filled in a renewal slip for you." },
+      {
+        tools: [
+          { name: "my_loans", input: {} },
+          { name: "propose_renewal", input: { loanRef: "L1" } },
+        ],
+      },
+      {
+        text: "I've filled in a renewal slip for [[work:kosha:godaan]].",
+      },
     ]);
     const ev = await collect(
       runLibrarian({

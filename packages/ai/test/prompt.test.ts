@@ -29,6 +29,12 @@ describe("INSTRUCTIONS", () => {
     );
   });
 
+  it("never lets the model name what no tool returned", () => {
+    expect(INSTRUCTIONS).toContain(
+      "- Never name a book, author or date that a tool did not return in this turn.",
+    );
+  });
+
   it("asks for book ids from this turn's tools only", () => {
     expect(INSTRUCTIONS).toContain(
       "- Book ids are valid only from tool results in this turn; call search_catalog or my_loans again rather than reusing an id from earlier messages.",
