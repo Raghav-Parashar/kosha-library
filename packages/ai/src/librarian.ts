@@ -1,6 +1,6 @@
 // One librarian turn (spec §3): route, try each provider (tools, ≤4 calls, 8 s to first chunk,
 // 30 s total), fall back to the template. Yields intent → cards → text → proposal → done.
-import { APICallError, isStepCount, streamText } from "ai";
+import { isStepCount, streamText } from "ai";
 import type { CircuitBreaker } from "./breaker";
 import { INSTRUCTIONS, modelMessages } from "./prompt";
 import type { ProviderEntry } from "./providers";
@@ -30,18 +30,6 @@ export interface LibrarianOptions {
   forceTemplate?: boolean | undefined;
   timeouts?: { firstChunkMs: number; totalMs: number } | undefined;
   signal?: AbortSignal | undefined;
-}
-
-/** Rate limits and server errors open the breaker; so do timeouts and network failures. */
-class EmptyAnswerError extends Error {}
-
-function isTransient(err: unknown): boolean {
-  if (err instanceof EmptyAnswerError) return false;
-  if (APICallError.isInstance(err)) {
-    const s = err.statusCode ?? 0;
-    return s === 429 || s >= 500;
-  }
-  return true;
 }
 
 function* finish(
@@ -126,7 +114,7 @@ export async function* runLibrarian(
           text += tail;
           yield { type: "text", delta: tail };
         }
-        if (!text.trim()) throw new EmptyAnswerError("empty answer");
+        if (!text.trim()) throw new Error("empty answer");
         o.breaker.success(p.name);
         settled = true;
         const ids = new Set(referencedIds(text));
@@ -135,9 +123,9 @@ export async function* runLibrarian(
         );
         yield* finish(cards, state.proposals, p.name);
         return;
-      } catch (err) {
-        if (isTransient(err)) o.breaker.failure(p.name);
-        else o.breaker.release(p.name);
+      } catch {
+        // Any provider error pauses it for the cool-off, whatever the status.
+        o.breaker.failure(p.name);
         settled = true;
         if (text) {
           yield* fromTemplate(route, o.tools, true);

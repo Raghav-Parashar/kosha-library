@@ -15,12 +15,20 @@ describe("CircuitBreaker", () => {
     expect(b.canTry("groq")).toBe(true);
   });
 
-  it("lets another trial through after a released trial", () => {
+  it("re-arms the cool-off when a trial is released", () => {
     let t = 0;
     const b = new CircuitBreaker(60_000, () => t);
     b.failure("groq");
     t = 60_001;
     expect(b.canTry("groq")).toBe(true);
+    b.release("groq");
+    expect(b.canTry("groq")).toBe(false);
+    t = 120_002;
+    expect(b.canTry("groq")).toBe(true);
+  });
+
+  it("ignores release on a closed breaker", () => {
+    const b = new CircuitBreaker(60_000, () => 0);
     b.release("groq");
     expect(b.canTry("groq")).toBe(true);
   });

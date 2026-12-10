@@ -21,10 +21,12 @@ export class CircuitBreaker {
     this.open.delete(name);
   }
 
-  /** Ends a trial that proved nothing: stays open, so the next call after the cool-off may try. */
+  /** Ends a trial with no verdict (caller left). The cool-off restarts, so it cannot be used to hammer a provider. */
   release(name: string): void {
     const s = this.open.get(name);
-    if (s) s.trial = false;
+    if (!s) return;
+    s.trial = false;
+    s.until = Math.max(s.until, this.now() + this.openMs);
   }
 
   failure(name: string): void {

@@ -188,7 +188,7 @@ describe("runLibrarian", () => {
     expect(breaker.canTry("groq")).toBe(false);
   });
 
-  it("stops quietly and leaves the breaker alone when the caller aborts", async () => {
+  it("stops quietly and leaves a closed breaker alone when the caller aborts", async () => {
     const { tools } = fakeTools();
     const breaker = new CircuitBreaker();
     const { model } = scriptedModel([{ text: "one two three four five six" }], {
@@ -210,12 +210,9 @@ describe("runLibrarian", () => {
     expect(breaker.canTry("groq")).toBe(true);
   });
 
-  it("releases a half-open trial that ends in a non-transient error", async () => {
+  it("pauses a provider after a 401 too", async () => {
     const { tools } = fakeTools();
-    let t = 0;
-    const breaker = new CircuitBreaker(60_000, () => t);
-    breaker.failure("groq");
-    t = 60_001;
+    const breaker = new CircuitBreaker();
     const { model } = scriptedModel([], { throwOnCall: unauthorised() });
     const ev = await collect(
       runLibrarian({
@@ -226,10 +223,64 @@ describe("runLibrarian", () => {
       }),
     );
     expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(breaker.canTry("groq")).toBe(false);
+  });
+
+  it("pauses a provider that returns an empty answer", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const { model } = scriptedModel([{ text: "" }]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker,
+        tools,
+        message: "Do you have Godaan?",
+      }),
+    );
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(breaker.canTry("groq")).toBe(false);
+  });
+
+  it("keeps the cool-off when the caller aborts during a half-open trial", async () => {
+    const { tools } = fakeTools();
+    let t = 0;
+    const breaker = new CircuitBreaker(60_000, () => t);
+    breaker.failure("groq");
+    t = 60_001;
+    const { model } = scriptedModel([{ text: "one two three four five six" }], {
+      chunkDelayMs: 50,
+    });
+    const ctl = new AbortController();
+    for await (const e of runLibrarian({
+      providers: [{ name: "groq", model }],
+      breaker,
+      tools,
+      message: "hello",
+      signal: ctl.signal,
+    })) {
+      if (e.type === "text") ctl.abort();
+    }
+    expect(breaker.canTry("groq")).toBe(false);
+    t = 120_002;
     expect(breaker.canTry("groq")).toBe(true);
   });
 
-  it("releases the trial when the consumer abandons the generator", async () => {
+  it("leaves a closed breaker alone when the consumer abandons the generator", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const { model } = scriptedModel([{ text: "one two three four" }]);
+    const gen = runLibrarian({
+      providers: [{ name: "groq", model }],
+      breaker,
+      tools,
+      message: "hello",
+    });
+    for await (const e of gen) if (e.type === "text") break;
+    expect(breaker.canTry("groq")).toBe(true);
+  });
+
+  it("re-arms the cool-off when the consumer abandons a half-open trial", async () => {
     const { tools } = fakeTools();
     let t = 0;
     const breaker = new CircuitBreaker(60_000, () => t);
@@ -243,7 +294,7 @@ describe("runLibrarian", () => {
       message: "hello",
     });
     for await (const e of gen) if (e.type === "text") break;
-    expect(breaker.canTry("groq")).toBe(true);
+    expect(breaker.canTry("groq")).toBe(false);
   });
 
   it("uses the template when forced (guided questions, budget spent)", async () => {
