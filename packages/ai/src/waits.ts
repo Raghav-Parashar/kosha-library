@@ -6,10 +6,10 @@
 //   "a 9–16 day wait" (with or without "about");
 // - one number of days after wait wording: "wait 3 days", "waits of 3 days", "the wait is 3 days",
 //   "waiting 3 days";
-// - "about/around/roughly/in 3 days" in a clause that has wait wording (wait, queue, line, hold,
-//   until/before a copy), or in one with none of the other-days words below.
-// What does not: "due in 3 days", "the loan period is about 14 days", "collect it in 7 days",
-//   or a number of days with no such wording ("a 14 days loan", "keep it 14 days").
+// - "about/around/roughly/in 3 days", unless the clause carries a specific non-wait marker:
+//   "due in/on/within N days", "loan period", "a/the N-day loan", "keep it for/up to",
+//   "within N days".
+// What does not: those, or a number of days with no such wording ("a 14 days loan", "keep it 14 days").
 // Number words ("nine days") are not read.
 
 export interface ToolWait {
@@ -36,17 +36,18 @@ const WAIT = new RegExp(
   ].join("|"),
   "gi",
 );
-const CLAUSE = /[.?!;,](?=\s|$)|\s-\s/;
-// Wait wording nearby makes "about 3 days" a wait. "Due in 3 days" and "the loan period" never
-// are; nor are collect/keep phrases unless wait wording is also there.
-const WAITY =
-  /\b(?:wait(?:s|ing|ed)?|queue|line|holds?|until a copy|before a copy)\b/i;
-const NOT_WAIT = /\bdue\b|\bloan period\b/i;
-const OTHER_DAYS = /\b(?:collect|pick(?:ed)? up|pickup|loans?|keep)\b/i;
+const CLAUSE = /[.?!;,](?=\s|$)/;
+// A day phrase is a wait unless its clause carries one of these specific non-wait markers.
+const NOT_WAIT = [
+  /\bdue\s+(?:in|on|within)\s+\d{1,3}\s+days?\b/i,
+  /\bloan period\b/i,
+  /\b(?:a|the)\s+\d{1,3}[- ]days?\s+loan\b/i,
+  /\bkeep\s+it\s+(?:for|up to)\b/i,
+  /\bwithin\s+\d{1,3}\s+days?\b/i,
+];
 
 function isSoftWait(clause: string): boolean {
-  if (NOT_WAIT.test(clause)) return false;
-  return WAITY.test(clause) || !OTHER_DAYS.test(clause);
+  return !NOT_WAIT.some((re) => re.test(clause));
 }
 
 /** Every wait the text mentions, in order, as a range (one number is a range of one). */

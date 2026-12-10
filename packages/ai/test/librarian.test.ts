@@ -1223,13 +1223,39 @@ describe("holds the member already has (I3)", () => {
   it.each([
     "You're on the waitlist for [[work:kosha:godaan]] already.",
     "You already have a hold placed on [[work:kosha:godaan]].",
-  ])("does not fault %j after a refusal", (said) => {
+  ])("keeps the restatement %j after a held refusal", (said) => {
     expect(unbackedClaim(said, [])).toBe(true);
-    const standing = new Map([["kosha:godaan", "held"]]);
+    const standing = new Map([["kosha:godaan", "held" as const]]);
     expect(unbackedClaim(said, [], standing)).toBe(false);
     expect(unbackedClaim(said.replace("godaan", "other"), [], standing)).toBe(
       true,
     );
+  });
+
+  it("faults a new hold claim after a refusal, and a hold claim after an on-loan one", () => {
+    const held = new Map([["kosha:godaan", "held" as const]]);
+    const loan = new Map([["kosha:godaan", "on_loan" as const]]);
+    expect(
+      unbackedClaim(
+        "I've placed a hold on [[work:kosha:godaan]] for you.",
+        [],
+        held,
+      ),
+    ).toBe(true);
+    expect(
+      unbackedClaim(
+        "You already have a hold on [[work:kosha:godaan]].",
+        [],
+        loan,
+      ),
+    ).toBe(true);
+    expect(
+      unbackedClaim(
+        "You're on the waitlist for [[work:kosha:godaan]] already.",
+        [],
+        loan,
+      ),
+    ).toBe(true);
   });
 
   it("records a refusal in the turn state", async () => {

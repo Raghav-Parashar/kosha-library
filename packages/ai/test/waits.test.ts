@@ -24,7 +24,7 @@ describe("mentionedWaits", () => {
     "It is due 10 Dec.",
     "3 waiting · 2 copies",
     "Clean Code is due in 3 days.",
-    "You can collect it in 7 days.",
+    "You can collect it within 7 days.",
     "The loan period is about 14 days.",
   ])("reads no wait in %j", (text) => {
     expect(mentionedWaits(text)).toEqual([]);
@@ -32,6 +32,16 @@ describe("mentionedWaits", () => {
 });
 
 describe("day phrases beside wait wording", () => {
+  it("faults an invented spaced range, and waits hidden behind due/loan/collect", () => {
+    expect(checkWaits("A new hold waits 9 - 16 days.", [])).toBe("fault");
+    for (const said of [
+      "The wait is due to end in about 3 days.",
+      "It's on loan and should be back in about 3 days.",
+      "You'd collect it in about 3 days.",
+    ])
+      expect(checkWaits(said, [])).toBe("fault");
+  });
+
   it("still reads a wait in a clause with wait wording", () => {
     expect(mentionedWaits("A new hold would wait about 3 days.")).toEqual([
       { low: 3, high: 3 },

@@ -61,6 +61,8 @@ const PASSIVE = new RegExp(
 // "You're now on the waitlist": a hold claim in the member's own name.
 const ON_LIST =
   /\byou(?:(?:'|’)re| are|(?:'|’)ve been| have been)\s+(?:now\s+)?(?:on|in|added to|put on)\s+(?:the\s+)?(?:wait\s*list|waiting list|queue|hold list)\b/i;
+const YOU_HAVE_HOLD =
+  /\byou(?:(?:'|’)ve)?\s+(?:already\s+|still\s+)?(?:have|got)\s+(?:a|an|the|your)?\s*(?:open\s+)?(?:hold|reservation)\b/i;
 const HOLD_WORDS =
   /\b(hold|reservation|reserved|held|booked|wait\s*list|waiting list|queue)\b/i;
 const RENEW_WORDS = /\brenew/i;
@@ -69,10 +71,18 @@ const RENEW_WORDS = /\brenew/i;
 export function unbackedClaim(
   text: string,
   proposals: Proposal[],
-  standing: ReadonlyMap<string, unknown> = new Map(),
+  standing: ReadonlyMap<string, "held" | "on_loan"> = new Map(),
 ): boolean {
   const made = new Set(proposals.map((p) => p.kind));
   return text.split(SENTENCE).some((sentence) => {
+    const ids = referencedIds(sentence);
+    // Only a hold the member has is a standing hold: "You have a hold on [[x]]" is false when
+    // propose_hold said they have it on loan.
+    if (
+      YOU_HAVE_HOLD.test(sentence) &&
+      ids.some((id) => standing.get(id) === "on_loan")
+    )
+      return true;
     if (
       !DONE_BY_ME.test(sentence) &&
       !PASSIVE.test(sentence) &&
@@ -81,11 +91,14 @@ export function unbackedClaim(
       return false;
     const hold = HOLD_WORDS.test(sentence);
     const renew = RENEW_WORDS.test(sentence);
-    // The member already holds or has on loan this book (propose_hold refused): saying so is true.
+    // A restatement of a hold propose_hold refused ("You already have a hold placed on [[x]]"),
+    // not a report of a new action, is true.
     if (
       hold &&
       !renew &&
-      referencedIds(sentence).some((id) => standing.has(id))
+      /\b(?:already|still)\b/i.test(sentence) &&
+      !DONE_BY_ME.test(sentence) &&
+      ids.some((id) => standing.get(id) === "held")
     )
       return false;
     // A claim naming only a slip (or "it") is backed by any proposal. One naming neither
