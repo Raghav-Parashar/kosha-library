@@ -21,7 +21,7 @@
     "db:generate": "pnpm --filter @kosha/db db:generate"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.4.2",
+    "@biomejs/biome": "2.6.10",
     "typescript": "^5"
   }
 }
