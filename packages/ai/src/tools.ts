@@ -2,6 +2,7 @@
 // session's actor. Results reach the model as delimited data built from an allow-list of fields.
 import { tool } from "ai";
 import { z } from "zod";
+import { dayKey } from "./dates";
 import { asToolData, cleanText, LIMITS } from "./sanitise";
 import { WORK_ID } from "./tokens";
 import type { BookCard, LibrarianTools, Proposal } from "./types";
@@ -15,10 +16,12 @@ export interface TurnState {
   cards: Map<string, BookCard>;
   proposals: Proposal[];
   calls: number;
+  /** Day-month keys (dayKey) of the dates tools returned this turn: the only dates an answer may name. */
+  dates: Set<string>;
 }
 
 export function newTurnState(): TurnState {
-  return { cards: new Map(), proposals: [], calls: 0 };
+  return { cards: new Map(), proposals: [], calls: 0, dates: new Set() };
 }
 
 function forModel(c: BookCard) {
@@ -104,6 +107,7 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
         guard("my_loans", async () => {
           const loans = await tools.myLoans();
           remember(loans.map((l) => l.card));
+          for (const l of loans) state.dates.add(dayKey(l.dueDate));
           return loans.map((l) => ({
             ref: l.ref,
             id: l.card.workId,

@@ -80,6 +80,7 @@ describe("runLibrarian", () => {
   it("replaces loans named in plain text without a lookup", async () => {
     const { tools } = fakeTools();
     const breaker = new CircuitBreaker();
+    const failure = vi.spyOn(breaker, "failure");
     const { model } = scriptedModel([
       {
         text: "You have three books out: Clean Code (due 13 Dec), The Pragmatic Programmer (due 20 Dec), and Refactoring (due 27 Dec).",
@@ -93,9 +94,111 @@ describe("runLibrarian", () => {
         message: "What do I have out right now?",
       }),
     );
+    // The first step had to call a tool and didn't: the SDK's ToolChoiceViolationError ran,
+    // arriving as an error part after the text, so it counts as an ambiguous stream fault.
     expect(ev.filter((e) => e.type === "replace")).toHaveLength(1);
     expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(failure).toHaveBeenCalledTimes(1);
+    expect(failure).toHaveBeenCalledWith("groq", "ambiguous");
     expect(breaker.canTry("groq")).toBe(true); // ambiguous: one of three
+  });
+
+  it("answers an empty search from the template without blaming the provider", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const failure = vi.spyOn(breaker, "failure");
+    const success = vi.spyOn(breaker, "success");
+    const { model } = scriptedModel([
+      { tools: [{ name: "search_catalog", input: { query: "zqxv" } }] },
+      { text: "I couldn't find that in the catalogue." },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker,
+        tools,
+        message: "Do you have zqxv?",
+      }),
+    );
+    expect(ev.filter((e) => e.type === "replace")).toHaveLength(1);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(failure).not.toHaveBeenCalled();
+    expect(success).toHaveBeenCalledWith("groq");
+  });
+
+  it("replaces a real book with an invented due date", async () => {
+    const { tools } = fakeTools();
+    const breaker = new CircuitBreaker();
+    const failure = vi.spyOn(breaker, "failure");
+    const { model } = scriptedModel([
+      { tools: [{ name: "my_loans", input: {} }] },
+      {
+        text: "You have [[work:kosha:godaan]], due 10 Dec, and [[work:kosha:clean-code]], due 20 Dec.",
+      },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker,
+        tools,
+        message: "What do I have out right now?",
+      }),
+    );
+    expect(ev.filter((e) => e.type === "replace")).toHaveLength(1);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(failure).toHaveBeenCalledWith("groq", "ambiguous");
+  });
+
+  it.each([
+    "due 10 Dec and 13 Dec",
+    "due 10th December and December 13th",
+    "due Dec 10, 2026 and Dec 13, 2026",
+    "due 2026-12-10 and 2026-12-13",
+  ])("keeps the loans' real dates written as %j", async (dates) => {
+    const { tools } = fakeTools();
+    const { model } = scriptedModel([
+      { tools: [{ name: "my_loans", input: {} }] },
+      {
+        text: `You have [[work:kosha:godaan]] and [[work:kosha:clean-code]], ${dates}.`,
+      },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "What do I have out right now?",
+      }),
+    );
+    expect(ev.some((e) => e.type === "replace")).toBe(false);
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+  });
+
+  it("keeps a wait given in days, which is no date", async () => {
+    const { tools } = fakeTools();
+    const { model } = scriptedModel([
+      {
+        tools: [
+          {
+            name: "check_availability",
+            input: { workId: "kosha:klara-and-the-sun" },
+          },
+        ],
+      },
+      {
+        text: "Every copy of [[work:kosha:klara-and-the-sun]] is out; a new hold waits about 9–16 days (demo estimate).",
+      },
+    ]);
+    const ev = await collect(
+      runLibrarian({
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+        tools,
+        message: "Is Klara and the Sun available?",
+      }),
+    );
+    expect(ev.some((e) => e.type === "replace")).toBe(false);
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
   });
 
   it("replaces an answer that looked things up but names no book from them", async () => {

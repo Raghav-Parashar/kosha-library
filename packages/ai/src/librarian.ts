@@ -2,6 +2,7 @@
 // 30 s total), fall back to the template. Yields intent → cards → text → proposal → done.
 import { APICallError, isStepCount, streamText } from "ai";
 import type { CircuitBreaker, FaultKind } from "./breaker";
+import { mentionedDays } from "./dates";
 import { INSTRUCTIONS, modelMessages } from "./prompt";
 import type { ProviderEntry } from "./providers";
 import { type Route, routeMessage } from "./router";
@@ -57,27 +58,36 @@ export function unbackedClaim(text: string, proposals: Proposal[]): boolean {
   });
 }
 
+/** What to do with a model's final answer. */
+export type Verdict = "ok" | "fault" | "no-results";
+
 /**
- * Whether the final answer may be shown (spec §7 step 3). It is refused when:
+ * Judges the final answer (spec §7 step 3). It is a fault when:
  * - it lost a token to the filter (a book no tool returned this turn, often an id from history),
  *   so the sentence reads broken;
- * - it is a library answer (any intent but general) that is not grounded: no tool ran this turn,
- *   or it names no book a tool returned. Plain-text titles and dates can't be checked, so a
- *   library answer must carry at least one real token;
- * - it claims a hold or renewal that no proposal of the same kind backs.
+ * - it claims a hold or renewal that no proposal of the same kind backs;
+ * - it names a day no tool returned this turn (an invented due date);
+ * - it is a library answer (any intent but general) that is not grounded: no tool ran, or it
+ *   names no book a tool returned. Plain-text titles can't be checked, so a library answer must
+ *   carry at least one real token.
+ * An ungrounded answer after tools that found nothing is "no-results": the template answers, but
+ * an honest "I couldn't find that" is no fault of the provider.
  */
 export function acceptable(
   answer: string,
   route: Route,
   state: TurnState,
   droppedTokens: number,
-): boolean {
-  if (droppedTokens > 0) return false;
-  if (route.intent !== "general") {
-    if (state.calls === 0) return false;
-    if (!referencedIds(answer).some((id) => state.cards.has(id))) return false;
-  }
-  return !unbackedClaim(answer, state.proposals);
+): Verdict {
+  if (droppedTokens > 0) return "fault";
+  if (unbackedClaim(answer, state.proposals)) return "fault";
+  if (mentionedDays(answer).some((d) => !state.dates.has(d))) return "fault";
+  if (route.intent === "general") return "ok";
+  if (state.calls === 0) return "fault";
+  if (referencedIds(answer).some((id) => state.cards.has(id))) return "ok";
+  return state.cards.size === 0 && state.proposals.length === 0
+    ? "no-results"
+    : "fault";
 }
 
 export interface LibrarianOptions {
@@ -236,9 +246,12 @@ export async function* runLibrarian(
           yield* fromTemplate(route, o.tools, text !== "");
           return;
         }
-        if (!acceptable(answer, route, state, stepDropped)) {
-          // One verdict per turn: one failure, one replace, the template answers.
-          o.breaker.failure(p.name, "ambiguous");
+        const verdict = acceptable(answer, route, state, stepDropped);
+        if (verdict !== "ok") {
+          // One verdict per turn: one replace, the template answers. Only a fault is the
+          // provider's; an empty search answered honestly is not.
+          if (verdict === "fault") o.breaker.failure(p.name, "ambiguous");
+          else o.breaker.success(p.name);
           settled = true;
           yield* fromTemplate(route, o.tools, true);
           return;
