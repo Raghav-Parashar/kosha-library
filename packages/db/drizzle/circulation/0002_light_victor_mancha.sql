@@ -1,0 +1,1 @@
+ALTER TABLE "demo_quota" ADD COLUMN "ai_turns" integer DEFAULT 0 NOT NULL;
