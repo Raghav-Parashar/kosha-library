@@ -53,8 +53,10 @@ async function AskContent({ searchParams }: { searchParams: SearchParams }) {
   const me = await currentMember();
   const signedIn = me.status === "signed-in";
   const initialPocket = signedIn
-    ? (
+    ? // The actor's own holds: staff would otherwise count the whole library's.
+      (
         await listHolds(me.services.db, me.actor, {
+          memberId: me.actor.memberId,
           status: "open",
           limit: 50,
         })

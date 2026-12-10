@@ -26,12 +26,18 @@ export function modelMessages(
   history: Turn[],
   message: string,
 ): ModelMessage[] {
-  const past: ModelMessage[] = history
-    .slice(-MAX_HISTORY)
-    .map((t) =>
+  const turns = history
+    .map((t) => ({ role: t.role, text: cleanText(t.text, LIMITS.turn) }))
+    // A turn that cleans to nothing says nothing.
+    .filter((t) => t.text !== "")
+    .slice(-MAX_HISTORY);
+  // The conversation must open with the member (Anthropic requires a user message first).
+  const first = turns.findIndex((t) => t.role === "member");
+  const past: ModelMessage[] = (first === -1 ? [] : turns.slice(first)).map(
+    (t) =>
       t.role === "member"
-        ? { role: "user", content: cleanText(t.text, LIMITS.turn) }
-        : { role: "assistant", content: cleanText(t.text, LIMITS.turn) },
-    );
+        ? { role: "user", content: t.text }
+        : { role: "assistant", content: t.text },
+  );
   return [...past, { role: "user", content: cleanText(message, LIMITS.text) }];
 }

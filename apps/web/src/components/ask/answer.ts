@@ -1,6 +1,6 @@
 // Splits the librarian's text into prose and book references. Books come only from the cards the
 // server sent for this turn; a token without a card is dropped (spec §3).
-import type { BookCard } from "@kosha/ai";
+import type { BookCard, Turn } from "@kosha/ai";
 
 export type Segment =
   | { kind: "text"; text: string }
@@ -46,4 +46,27 @@ export function historyText(
     .replace(/ {2,}/g, " ")
     .replace(/ ([,.;:!?])/g, "$1")
     .trim();
+}
+
+/** ChatBody limits: at most 6 turns of at most 1,000 characters each. */
+export const HISTORY_TURNS = 6;
+export const TURN_CHARS = 1000;
+
+/**
+ * The history after one answered ask. An answer that is empty once its tokens are set as titles
+ * adds nothing, not even the question: the model would see an empty librarian turn.
+ */
+export function withTurn(
+  history: Turn[],
+  asked: string,
+  answer: string,
+  cards: ReadonlyMap<string, BookCard>,
+): Turn[] {
+  const reply = historyText(answer, cards).slice(0, TURN_CHARS);
+  if (!reply) return history;
+  return [
+    ...history,
+    { role: "member" as const, text: asked },
+    { role: "librarian" as const, text: reply },
+  ].slice(-HISTORY_TURNS);
 }

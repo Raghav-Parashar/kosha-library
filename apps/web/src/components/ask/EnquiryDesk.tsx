@@ -16,8 +16,14 @@ import {
 import { ProposedAction } from "@/components/librarian/ProposedAction";
 import { prefersReducedMotion, wait } from "@/design/animate";
 import { MOTION } from "@/design/motion";
-import { answerSegments, historyText, type Segment } from "./answer";
+import {
+  answerSegments,
+  HISTORY_TURNS,
+  type Segment,
+  withTurn,
+} from "./answer";
 import { CatalogueCard } from "./CatalogueCard";
+import { confirmRequest } from "./confirm";
 import { readEvents } from "./events";
 import { typeQuestion } from "./typeQuestion";
 import { useCatalogueMotion } from "./useCatalogueMotion";
@@ -38,9 +44,6 @@ const SOURCE_LINE: Record<Source, string> = {
 const TOO_QUICK = "You’re asking quickly. Give it a minute.";
 const NO_ANSWER = "The librarian couldn’t answer just now.";
 const NOT_THROUGH = "That didn't go through. Try again.";
-/** ChatBody limits: at most 6 turns of at most 1,000 characters each. */
-const HISTORY_TURNS = 6;
-const TURN_CHARS = 1000;
 
 const E = MOTION.enquiry;
 
@@ -341,19 +344,8 @@ export function EnquiryDesk({
               break;
           }
         }
-        if (full) {
-          setHistory((h) =>
-            [
-              ...h,
-              { role: "member" as const, text },
-              {
-                role: "librarian" as const,
-                // Titles, not tokens: ids are valid only from this turn's tools.
-                text: historyText(full, seen).slice(0, TURN_CHARS),
-              },
-            ].slice(-HISTORY_TURNS),
-          );
-        }
+        // Titles, not tokens: ids are valid only from this turn's tools.
+        setHistory((h) => withTurn(h, text, full, seen));
       } catch {
         if (id === run.current && !ac.signal.aborted) setError(NO_ANSWER);
       } finally {
@@ -392,10 +384,10 @@ export function EnquiryDesk({
   async function placeConfirm(p: Proposal) {
     let res: Response;
     try {
-      res = await fetch(`/api/v1/ai/actions/${p.actionId}/confirm`, {
-        method: "POST",
-        headers: { "idempotency-key": p.actionId },
-      });
+      res = await fetch(
+        `/api/v1/ai/actions/${p.actionId}/confirm`,
+        confirmRequest(),
+      );
     } catch {
       throw new Error(NOT_THROUGH);
     }

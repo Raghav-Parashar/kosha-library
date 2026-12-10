@@ -4,6 +4,7 @@ import { aiAction, member, user } from "@kosha/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryRateLimiter } from "@/server/api/rate-limit";
+import { readConfig } from "@/server/config";
 import { apiHarness } from "./harness";
 import { parseSse } from "./sse";
 
@@ -260,6 +261,41 @@ describe("with a model", () => {
     } finally {
       await m.close();
     }
+  });
+});
+
+describe("an AI budget of 0", () => {
+  it("answers every live ask from the template", async () => {
+    const { model, prompts } = scriptedModel([{ text: "From the model." }]);
+    const m = await apiHarness({
+      aiTurnsPerDay: 0,
+      librarian: {
+        providers: [{ name: "groq", model }],
+        breaker: new CircuitBreaker(),
+      },
+    });
+    try {
+      for (const persona of ["aisha", "ravi"] as const) {
+        const cookie = (await m.signIn(persona)).cookie;
+        expect((await ask(m, cookie, "hello")).events.at(-1)?.data.source).toBe(
+          "template",
+        );
+      }
+      expect(prompts).toHaveLength(0);
+    } finally {
+      await m.close();
+    }
+  });
+
+  it("is read from KOSHA_AI_TURNS_PER_DAY as 0; empty or invalid means 30", () => {
+    const turns = (v: string | undefined) =>
+      readConfig({ NODE_ENV: "test", KOSHA_AI_TURNS_PER_DAY: v }).aiTurnsPerDay;
+    expect(turns("0")).toBe(0);
+    expect(turns("12")).toBe(12);
+    expect(turns("")).toBe(30);
+    expect(turns(undefined)).toBe(30);
+    expect(turns("lots")).toBe(30);
+    expect(turns("-3")).toBe(30);
   });
 });
 

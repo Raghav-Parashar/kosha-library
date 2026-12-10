@@ -99,6 +99,8 @@ export const originCheck: MiddlewareHandler<AppEnv> = async (c, next) => {
  */
 export async function spendAiTurn(c: C, actor: Actor): Promise<boolean> {
   const deps = c.get("deps");
+  // A budget of 0 turns live AI off for everyone, persona or not.
+  if (deps.aiTurnsPerDay <= 0) return true;
   const sessionId = c.get("sessionId");
   if (!actor.persona || !sessionId) return false;
   const day = deps.now().toISOString().slice(0, 10);

@@ -1,6 +1,7 @@
 import type { BookCard } from "@kosha/ai";
 import { describe, expect, it, vi } from "vitest";
-import { answerSegments, historyText } from "@/components/ask/answer";
+import { answerSegments, historyText, withTurn } from "@/components/ask/answer";
+import { confirmRequest } from "@/components/ask/confirm";
 import { readEvents } from "@/components/ask/events";
 
 function streamOf(chunks: string[]): Response {
@@ -138,5 +139,43 @@ describe("historyText", () => {
     expect(historyText("[[work:OL999W]] is due soon.", cards)).toBe(
       "is due soon.",
     );
+  });
+});
+
+describe("withTurn", () => {
+  const cards = new Map([[ROBOT.workId, ROBOT]]);
+  it("adds the member's question and the answer, with titles for tokens", () => {
+    expect(
+      withTurn([], "robots?", "Try [[work:kosha:the-wild-robot]].", cards),
+    ).toEqual([
+      { role: "member", text: "robots?" },
+      { role: "librarian", text: `Try ${ROBOT.title}.` },
+    ]);
+  });
+
+  it("adds nothing when the answer is empty once tokens are dropped", () => {
+    const before = [{ role: "member" as const, text: "hi" }];
+    expect(withTurn(before, "again", "[[work:OL999W]]", cards)).toBe(before);
+    expect(withTurn(before, "again", "", cards)).toBe(before);
+  });
+
+  it("keeps the last six turns of at most 1,000 characters", () => {
+    let h = withTurn([], "q", "a".repeat(1200), cards);
+    expect(h[1]?.text).toHaveLength(1000);
+    for (let n = 0; n < 4; n++) h = withTurn(h, `q${n}`, `a${n}`, cards);
+    expect(h).toHaveLength(6);
+    expect(h[0]).toEqual({ role: "member", text: "q1" });
+  });
+});
+
+describe("confirmRequest", () => {
+  it("sends a fresh idempotency key on each click, so a refused confirm can be retried", () => {
+    const a = confirmRequest();
+    const b = confirmRequest();
+    expect(a.method).toBe("POST");
+    const key = (r: RequestInit) =>
+      (r.headers as Record<string, string>)["idempotency-key"];
+    expect(key(a)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(key(a)).not.toBe(key(b));
   });
 });

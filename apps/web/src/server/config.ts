@@ -18,6 +18,12 @@ export interface ServerConfig {
   production: boolean;
 }
 
+/** A whole number of turns; 0 turns live AI off (every ask gets the template). Else 30. */
+function turnsPerDay(value: string | undefined): number {
+  const n = value?.trim() ? Number(value) : Number.NaN;
+  return Number.isInteger(n) && n >= 0 ? n : 30;
+}
+
 export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const production = env.NODE_ENV === "production";
   const baseURL = env.BETTER_AUTH_URL || "http://localhost:3000";
@@ -37,7 +43,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     ],
     demoMode: demo === undefined ? !production : demo === "true",
     demoWritesPerDay: Number(env.KOSHA_DEMO_WRITES_PER_DAY) || 20,
-    aiTurnsPerDay: Number(env.KOSHA_AI_TURNS_PER_DAY) || 30,
+    aiTurnsPerDay: turnsPerDay(env.KOSHA_AI_TURNS_PER_DAY),
     librarySlug: env.KOSHA_LIBRARY_SLUG || "central",
     cronSecret: env.CRON_SECRET || undefined,
     production,

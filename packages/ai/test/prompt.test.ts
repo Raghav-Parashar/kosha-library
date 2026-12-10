@@ -13,6 +13,46 @@ describe("modelMessages", () => {
     expect(sent).toHaveLength(5);
     expect(sent[0]).toMatchObject({ content: "turn 2" });
   });
+
+  it("drops turns that are empty once cleaned", () => {
+    const sent = modelMessages(
+      [
+        { role: "member", text: "Is Godaan in?" },
+        { role: "librarian", text: " \u200b " },
+        { role: "member", text: "" },
+        { role: "librarian", text: "Yes, on the shelf." },
+      ],
+      "Thanks",
+    );
+    expect(sent).toEqual([
+      { role: "user", content: "Is Godaan in?" },
+      { role: "assistant", content: "Yes, on the shelf." },
+      { role: "user", content: "Thanks" },
+    ]);
+  });
+
+  it("starts with the member: leading librarian turns are dropped", () => {
+    const sent = modelMessages(
+      [
+        { role: "librarian", text: "Earlier answer." },
+        { role: "member", text: "Is Godaan in?" },
+        { role: "librarian", text: "Yes." },
+      ],
+      "Thanks",
+    );
+    expect(sent[0]).toEqual({ role: "user", content: "Is Godaan in?" });
+    expect(sent).toHaveLength(3);
+  });
+
+  it("drops a librarian turn left first by the history cut", () => {
+    const history: Turn[] = Array.from({ length: 5 }, (_, n) => ({
+      role: n % 2 ? "librarian" : "member",
+      text: `turn ${n}`,
+    }));
+    // The last four turns start with a librarian turn ("turn 1").
+    const sent = modelMessages(history, "now");
+    expect(sent[0]).toEqual({ role: "user", content: "turn 2" });
+  });
 });
 
 describe("INSTRUCTIONS", () => {
