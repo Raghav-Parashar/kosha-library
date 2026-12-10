@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { routeMessage } from "../src/router";
 import { formatDay, templateAnswer } from "../src/template";
+import type { HoldRefusal } from "../src/types";
 import { fakeTools, KLARA, LOANS, ROBOT } from "./fakes";
 
 describe("templateAnswer", () => {
@@ -119,5 +121,62 @@ describe("templateAnswer", () => {
 
   it("formats local dates", () => {
     expect(formatDay("2026-12-10")).toBe("10 Dec");
+  });
+
+  it.each([
+    [
+      "already_held",
+      "You already have a hold on [[work:kosha:klara-and-the-sun]].",
+    ],
+    [
+      "already_on_loan",
+      "You already have [[work:kosha:klara-and-the-sun]] on loan.",
+    ],
+  ] as const)("hold: a book the member already has (%s) gets no slip", async (refused, said) => {
+    const { tools } = fakeTools({
+      proposeHold: async (): Promise<HoldRefusal> => ({
+        refused,
+        title: "Klara and the Sun",
+      }),
+    });
+    const r = await templateAnswer({ intent: "hold", query: "klara" }, tools);
+    expect(r.text).toBe(said);
+    expect(r.proposals).toEqual([]);
+    expect(r.cards).toEqual([KLARA]);
+  });
+
+  it("availability: a book the member already holds gets no slip", async () => {
+    const { tools } = fakeTools({
+      proposeHold: async (): Promise<HoldRefusal> => ({
+        refused: "already_held",
+        title: "Klara and the Sun",
+      }),
+    });
+    const r = await templateAnswer(
+      { intent: "availability", query: "klara" },
+      tools,
+    );
+    expect(r.text).toBe(
+      "All 2 copies of [[work:kosha:klara-and-the-sun]] are out, with 3 waiting. You already have a hold on [[work:kosha:klara-and-the-sun]].",
+    );
+    expect(r.proposals).toEqual([]);
+  });
+
+  it.each([
+    ["Can you hold it for me?", "hold"],
+    ["Is it available?", "availability"],
+    ["Reserve that one", "hold"],
+    ["Do you have this one?", "find"],
+    ["Something like that", "recommend"],
+  ])("asks which book for %j and looks nothing up", async (message, intent) => {
+    const route = routeMessage(message);
+    expect(route.intent).toBe(intent);
+    const { tools, calls } = fakeTools();
+    const r = await templateAnswer(route, tools);
+    expect(r.text).toBe(
+      "Which book do you mean? Give me a title, author or subject.",
+    );
+    expect(calls).toEqual([]);
+    expect(r.proposals).toEqual([]);
   });
 });

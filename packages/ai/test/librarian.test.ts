@@ -1032,6 +1032,13 @@ describe("librarianToolSet", () => {
   });
 });
 
+const ctx = { toolCallId: "x", messages: [], context: {} };
+const toolBody = (out: string) =>
+  JSON.parse(
+    out.match(/^<tool_result[^>]*>\n([\s\S]*)\n<\/tool_result>$/)?.[1] ??
+      "null",
+  );
+
 /** One model turn: the scripted steps, then the events. */
 async function modelTurn(
   steps: Parameters<typeof scriptedModel>[0],
@@ -1206,6 +1213,28 @@ describe("false claims (C2)", () => {
     );
     expect(ev.some((e) => e.type === "replace")).toBe(true);
     expect(done(ev)).toEqual({ type: "done", source: "template" });
+  });
+});
+
+describe("holds the member already has (I3)", () => {
+  it("tells the model no slip was made, and makes no proposal", async () => {
+    const { tools } = fakeTools({
+      proposeHold: async () => ({
+        refused: "already_on_loan",
+        title: "Godaan",
+      }),
+    });
+    const state = newTurnState();
+    const set = librarianToolSet(tools, state);
+    const out = (await set.propose_hold.execute?.(
+      { workId: "kosha:godaan" },
+      ctx,
+    )) as string;
+    expect(toolBody(out)).toEqual({
+      slipReady: false,
+      reason: expect.stringContaining("on loan"),
+    });
+    expect(state.proposals).toEqual([]);
   });
 });
 

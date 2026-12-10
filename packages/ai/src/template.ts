@@ -1,7 +1,7 @@
 // The fixed-wording answer (spec §3): the same tools and cards as a model answer, no model.
 // Every figure comes from a tool; waits are always "about", and demo waits say so.
 import type { Route } from "./router";
-import type { BookCard, LibrarianTools, Proposal } from "./types";
+import type { BookCard, HoldRefusal, LibrarianTools, Proposal } from "./types";
 
 export interface TemplateResult {
   text: string;
@@ -27,6 +27,12 @@ function notFound(query: string): TemplateResult {
     proposals: [],
   };
 }
+
+/** What the member already has, in place of a slip they couldn't stamp. */
+const already = (r: HoldRefusal, c: BookCard) =>
+  r.refused === "already_held"
+    ? `You already have a hold on ${token(c)}.`
+    : `You already have ${token(c)} on loan.`;
 
 async function find(
   route: Route,
@@ -61,13 +67,20 @@ async function availability(
     };
   }
   const waiting = a.holdsWaiting > 0 ? `, with ${a.holdsWaiting} waiting` : "";
+  const out = `All ${plural(a.copies, "copy", "copies")} of ${token(card)} are out${waiting}.`;
+  const proposal = await tools.proposeHold(card.workId);
+  if ("refused" in proposal)
+    return {
+      text: `${out} ${already(proposal, card)}`,
+      cards: [card],
+      proposals: [],
+    };
   const w = detail?.wait;
   const wait = w
     ? ` A new hold would wait about ${w.lowDays}–${w.highDays} days (${w.isDemo ? "demo estimate" : "estimate"}).`
     : "";
-  const proposal = await tools.proposeHold(card.workId);
   return {
-    text: `All ${plural(a.copies, "copy", "copies")} of ${token(card)} are out${waiting}.${wait} I’ve filled in a hold slip if you want to join the queue.`,
+    text: `${out}${wait} I’ve filled in a hold slip if you want to join the queue.`,
     cards: [card],
     proposals: [proposal],
   };
@@ -80,6 +93,8 @@ async function hold(
   const [top] = await tools.searchCatalog(route.query, 5);
   if (!top) return notFound(route.query);
   const proposal = await tools.proposeHold(top.workId);
+  if ("refused" in proposal)
+    return { text: already(proposal, top), cards: [top], proposals: [] };
   const text =
     top.availability.available > 0
       ? `${token(top)} is on the shelf. I’ve filled in a hold slip so a copy waits for you at the pickup shelf. Stamp it to place the hold.`
@@ -108,8 +123,9 @@ async function myLoans(tools: LibrarianTools): Promise<TemplateResult> {
   };
 }
 
+/** A query that names no book ("it", "that one", "my books"): never looked up as a title. */
 const GENERIC =
-  /^(my|it|them|this|that|the|books?|loans?|everything|all|\s)*$/i;
+  /^(my|it|them|this|that|these|those|one|ones|the|books?|loans?|everything|all|\s)*$/i;
 const joinTokens = (cards: BookCard[]) => {
   const names = cards.map(token);
   if (names.length <= 1) return names.join("");
@@ -162,11 +178,17 @@ export async function templateAnswer(
   route: Route,
   tools: LibrarianTools,
 ): Promise<TemplateResult> {
-  if (
-    !route.query &&
-    ["find", "recommend", "availability", "hold"].includes(route.intent)
-  )
-    return templateAnswer({ intent: "general", query: "" }, tools);
+  if (["find", "recommend", "availability", "hold"].includes(route.intent)) {
+    if (!route.query)
+      return templateAnswer({ intent: "general", query: "" }, tools);
+    // "Can you hold it for me?" names no book: ask, rather than search for "it".
+    if (GENERIC.test(route.query))
+      return {
+        text: "Which book do you mean? Give me a title, author or subject.",
+        cards: [],
+        proposals: [],
+      };
+  }
   switch (route.intent) {
     case "find":
       return find(

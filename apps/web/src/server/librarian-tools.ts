@@ -3,6 +3,7 @@
 import {
   type BookCard,
   formatDay,
+  type HoldRefusal,
   type LibrarianTools,
   type LoanLine,
   type Proposal,
@@ -17,6 +18,7 @@ import {
   getLoan,
   getWork,
   isDomainError,
+  listHolds,
   listLoans,
   loadLibrary,
   searchCatalog,
@@ -143,10 +145,21 @@ export function librarianToolsFor(
 
     myLoans,
 
-    async proposeHold(workId): Promise<Proposal> {
+    async proposeHold(workId): Promise<Proposal | HoldRefusal> {
       const w = await work_(workId);
       const e = w ? bestEdition(w.editions) : null;
       if (!w || !e) throw new Error("not held here");
+      // A slip the member couldn't stamp is no help: say what they already have instead. Core
+      // refuses per edition on confirm; this looks at the whole work, the member's own only.
+      const mine = { memberId: actor.memberId, limit: 50, now };
+      const [holds, loans] = await Promise.all([
+        listHolds(db, actor, { ...mine, status: "open" }),
+        listLoans(db, actor, { ...mine, status: "active" }),
+      ]);
+      if (holds.items.some((h) => h.edition.workId === workId))
+        return { refused: "already_held", title: e.title };
+      if (loans.items.some((l) => l.edition.workId === workId))
+        return { refused: "already_on_loan", title: e.title };
       const p = await createProposal(
         db,
         actor,

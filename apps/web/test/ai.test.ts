@@ -67,6 +67,24 @@ describe("POST /ai/chat", () => {
   });
 });
 
+describe("a book the member already has", () => {
+  it("makes no slip for Godaan, which Aisha has on loan", async () => {
+    const r = await ask(h, aisha, "Can you hold Godaan for me?", "template");
+    expect(r.events.map((e) => e.event)).not.toContain("proposal");
+    const said = r.events.find((e) => e.event === "text")?.data.delta;
+    expect(said).toMatch(/^You already have \[\[work:[^\]]+\]\] on loan\.$/);
+    expect(r.events.at(-1)?.data).toEqual({ type: "done", source: "template" });
+  });
+
+  it("makes no slip for The Wild Robot, which Aisha already holds", async () => {
+    const r = await ask(h, aisha, "Place a hold on The Wild Robot", "template");
+    expect(r.events.map((e) => e.event)).not.toContain("proposal");
+    expect(r.events.find((e) => e.event === "text")?.data.delta).toMatch(
+      /^You already have a hold on \[\[work:/,
+    );
+  });
+});
+
 describe("confirming a proposal", () => {
   it("places the hold only on the member's confirm, once", async () => {
     const r = await ask(h, aisha, "Can I reserve Klara and the Sun?");

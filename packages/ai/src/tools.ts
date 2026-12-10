@@ -35,6 +35,14 @@ export function newTurnState(): TurnState {
   };
 }
 
+/** What the model hears when the member already has the book (no slip is made). */
+const ALREADY = {
+  already_held:
+    "The member already has an open hold on this book. No slip was made.",
+  already_on_loan:
+    "The member already has this book on loan. No slip was made.",
+} as const;
+
 function forModel(c: BookCard) {
   return {
     id: c.workId,
@@ -140,6 +148,8 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
       execute: ({ workId }) =>
         guard("propose_hold", async () => {
           const p = await tools.proposeHold(workId);
+          if ("refused" in p)
+            return { slipReady: false, reason: ALREADY[p.refused] };
           state.proposals.push(p);
           return {
             slipReady: true,

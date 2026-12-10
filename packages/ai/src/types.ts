@@ -66,12 +66,19 @@ export interface Proposal {
   slip: SlipData;
 }
 
+/** No slip: the member already holds the book, or has it out. Not an error: the answer says so. */
+export interface HoldRefusal {
+  refused: "already_held" | "already_on_loan";
+  title: string;
+}
+
 /** What the librarian may do in the library. The server implements it with the session's actor. */
 export interface LibrarianTools {
   searchCatalog(query: string, limit: number): Promise<BookCard[]>;
   getWork(workId: string): Promise<WorkDetail | null>;
   myLoans(): Promise<LoanLine[]>;
-  proposeHold(workId: string): Promise<Proposal>;
+  /** A hold slip, or a refusal when the member already has an open hold or a loan of the work. */
+  proposeHold(workId: string): Promise<Proposal | HoldRefusal>;
   proposeRenewal(loanRef: string): Promise<Proposal>;
 }
 
