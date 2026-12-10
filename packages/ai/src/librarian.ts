@@ -2,7 +2,7 @@
 // 30 s total), fall back to the template. Yields intent → cards → text → proposal → done.
 import { APICallError, isStepCount, streamText } from "ai";
 import type { CircuitBreaker, FaultKind } from "./breaker";
-import { mentionedDays } from "./dates";
+import { dateAllowed, dateKey, mentionedDates } from "./dates";
 import { INSTRUCTIONS, modelMessages } from "./prompt";
 import type { ProviderEntry } from "./providers";
 import { type Route, routeMessage } from "./router";
@@ -18,6 +18,7 @@ import type {
   Source,
   Turn,
 } from "./types";
+import { checkWaits } from "./waits";
 
 export const TIMEOUTS = { firstChunkMs: 8_000, totalMs: 30_000 };
 export const MAX_STEPS = 3;
@@ -33,27 +34,47 @@ const ACTED =
 // makes it an offer, not a done thing.
 const NO_MODAL =
   "(?:(?!\\b(?:can|could|will|would|shall|should|may|might|ll|d)\\b)[^.?!;])*";
+// A book written as a token: no word boundary before "[[", so it is matched on its own.
+const WORK = "\\[\\[work:[^\\]]+\\]\\]";
 const DONE_BY_ME = new RegExp(
   // Not an inverted question ("Shall I put…"); not an infinitive ("want me to put…").
   "(?<!\\b(?:shall|should|can|could|will|would|do|did|may|might)\\s+)" +
     `\\b(I(?:'|’)?ve|I have|I|we(?:'|’)?ve|we have|done)\\b${NO_MODAL}` +
-    `(?<!\\bto\\s)\\b${ACTED}\\b[^.?!;]*\\b(slip|hold|renewal|reservation|it)\\b`,
+    `(?<!\\bto\\s)\\b${ACTED}\\b[^.?!;]*` +
+    `(?:\\b(slip|hold|renewal|reservation|it|copy|you|waitlist|queue|book|loan)\\b|${WORK})`,
   "i",
 );
-const PASSIVE =
-  /\b(hold|reservation|renewal)\b[^.?!;]*\b(is|has been|was)?\s*(placed|made|confirmed|done|set up)\b|\b(has been|is now|was) renewed\b/i;
-const HOLD_WORDS = /\b(hold|reservation|reserved|held|booked)\b/i;
+const PASSIVE = new RegExp(
+  "\\b(hold|reservation|renewal)\\b[^.?!;]*\\b(is|has been|was)?\\s*(placed|made|confirmed|done|set up)\\b" +
+    "|\\b(has been|is now|was) renewed\\b" +
+    // "Your copy is reserved", "[[work:x]] has been renewed": only the member's own book or a named
+    // one, never "It is reserved for someone else".
+    `|(?:\\byour\\s+(?:copy|book|loan)\\b|${WORK})[^.?!;]*?\\b(?:is|has been|was|is now)\\s+(?:now\\s+)?(?:reserved|renewed|held)\\b(?!\\s+for\\s+(?:someone|somebody|another|other|a different))`,
+  "i",
+);
+// "You're now on the waitlist": a hold claim in the member's own name.
+const ON_LIST =
+  /\byou(?:(?:'|’)re| are|(?:'|’)ve been| have been)\s+(?:now\s+)?(?:on|in|added to|put on)\s+(?:the\s+)?(?:wait\s*list|waiting list|queue|hold list)\b/i;
+const HOLD_WORDS =
+  /\b(hold|reservation|reserved|held|booked|wait\s*list|waiting list|queue)\b/i;
 const RENEW_WORDS = /\brenew/i;
 
 /** True when the answer claims a hold or renewal that no proposal of the same kind backs. */
 export function unbackedClaim(text: string, proposals: Proposal[]): boolean {
   const made = new Set(proposals.map((p) => p.kind));
   return text.split(SENTENCE).some((sentence) => {
-    if (!DONE_BY_ME.test(sentence) && !PASSIVE.test(sentence)) return false;
+    if (
+      !DONE_BY_ME.test(sentence) &&
+      !PASSIVE.test(sentence) &&
+      !ON_LIST.test(sentence)
+    )
+      return false;
     const hold = HOLD_WORDS.test(sentence);
     const renew = RENEW_WORDS.test(sentence);
-    // A claim naming only a slip (or "it") is backed by any proposal.
-    if (!hold && !renew) return made.size === 0;
+    // A claim naming only a slip (or "it") is backed by any proposal. One naming neither
+    // ("I've put together a few books for you") claims nothing.
+    if (!hold && !renew)
+      return made.size === 0 && /\b(slip|it)\b/i.test(sentence);
     return (hold && !made.has("hold")) || (renew && !made.has("renew"));
   });
 }
@@ -66,7 +87,9 @@ export type Verdict = "ok" | "fault" | "no-results";
  * - it lost a token to the filter (a book no tool returned this turn, often an id from history),
  *   so the sentence reads broken;
  * - it claims a hold or renewal that no proposal of the same kind backs;
- * - it names a day no tool returned this turn (an invented due date);
+ * - it names a date that neither this turn's tools returned nor the member wrote this turn (an
+ *   invented due date); a written year must match too;
+ * - it gives a wait (see waits.ts) that no tool returned this turn;
  * - it is a library answer (any intent but general) that is not grounded: no tool ran, or it
  *   names no book a tool returned. Plain-text titles can't be checked, so a library answer must
  *   carry at least one real token.
@@ -81,7 +104,9 @@ export function acceptable(
 ): Verdict {
   if (droppedTokens > 0) return "fault";
   if (unbackedClaim(answer, state.proposals)) return "fault";
-  if (mentionedDays(answer).some((d) => !state.dates.has(d))) return "fault";
+  if (mentionedDates(answer).some((d) => !dateAllowed(d, state.dates)))
+    return "fault";
+  if (checkWaits(answer, state.waits) === "fault") return "fault";
   if (route.intent === "general") return "ok";
   if (state.calls === 0) return "fault";
   if (referencedIds(answer).some((id) => state.cards.has(id))) return "ok";
@@ -89,6 +114,9 @@ export function acceptable(
     ? "no-results"
     : "fault";
 }
+
+/** Added to an answer that gives a demo wait without saying so (the answer is otherwise kept). */
+export const DEMO_NOTE = " (Wait times here are demo estimates.)";
 
 export interface LibrarianOptions {
   providers: ProviderEntry[];
@@ -161,6 +189,8 @@ export async function* runLibrarian(
     for (const p of o.providers) {
       if (!o.breaker.canTry(p.name)) continue;
       const state = newTurnState();
+      // Echoing a date the member wrote is no invention.
+      for (const d of mentionedDates(message)) state.dates.add(dateKey(d));
       const allowed = () => new Set(state.cards.keys());
       let filter = new TokenFilter(allowed);
       // Everything sent so far, and what the current step has sent: only the last step's
@@ -256,16 +286,34 @@ export async function* runLibrarian(
           yield* fromTemplate(route, o.tools, true);
           return;
         }
-        if (answer !== text) yield { type: "replace", text: answer };
+        // A demo wait the answer didn't label gets the note; the note is part of what is shown,
+        // so it reaches the cards and the member's history too.
+        const shown =
+          checkWaits(answer, state.waits) === "needs-demo-note"
+            ? `${answer.trimEnd()}${DEMO_NOTE}`
+            : answer;
+        if (answer === text && shown.startsWith(answer)) {
+          if (shown !== answer)
+            yield { type: "text", delta: shown.slice(answer.length) };
+        } else {
+          yield { type: "replace", text: shown };
+        }
         o.breaker.success(p.name);
         settled = true;
-        const ids = new Set(referencedIds(answer));
+        const ids = new Set(referencedIds(shown));
         const cards = [...state.cards.values()].filter((c) =>
           ids.has(c.workId),
         );
         yield* finish(cards, state.proposals, p.name);
         return;
       } catch (err) {
+        if (o.signal?.aborted) {
+          // The caller went away mid-attempt (the abort came as a throw, not an abort part):
+          // nothing more to say, and no verdict on the provider.
+          o.breaker.release(p.name);
+          settled = true;
+          return;
+        }
         o.breaker.failure(p.name, faultKind(err, fromStream));
         settled = true;
         if (text) {

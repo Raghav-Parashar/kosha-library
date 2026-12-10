@@ -2,10 +2,10 @@
 // session's actor. Results reach the model as delimited data built from an allow-list of fields.
 import { tool } from "ai";
 import { z } from "zod";
-import { dayKey } from "./dates";
 import { asToolData, cleanText, LIMITS } from "./sanitise";
 import { WORK_ID } from "./tokens";
 import type { BookCard, LibrarianTools, Proposal } from "./types";
+import type { ToolWait } from "./waits";
 
 export const MAX_TOOL_CALLS = 4;
 /** Search results the model sees; the rest stay in the turn's cards. Keeps input tokens down. */
@@ -16,12 +16,23 @@ export interface TurnState {
   cards: Map<string, BookCard>;
   proposals: Proposal[];
   calls: number;
-  /** Day-month keys (dayKey) of the dates tools returned this turn: the only dates an answer may name. */
+  /**
+   * Dates an answer may name (dateKey): local dates tools returned this turn, and dates the
+   * member wrote in this turn's message.
+   */
   dates: Set<string>;
+  /** Waits tools returned this turn: the only waits an answer may give. */
+  waits: ToolWait[];
 }
 
 export function newTurnState(): TurnState {
-  return { cards: new Map(), proposals: [], calls: 0, dates: new Set() };
+  return {
+    cards: new Map(),
+    proposals: [],
+    calls: 0,
+    dates: new Set(),
+    waits: [],
+  };
 }
 
 function forModel(c: BookCard) {
@@ -88,6 +99,12 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
           const d = await tools.getWork(workId);
           if (!d) return { error: "This library doesn't hold that book." };
           const [base] = remember([d.card]);
+          if (d.wait)
+            state.waits.push({
+              low: d.wait.lowDays,
+              high: d.wait.highDays,
+              isDemo: d.wait.isDemo,
+            });
           return {
             ...base,
             waitForNewHold: d.wait
@@ -107,7 +124,7 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
         guard("my_loans", async () => {
           const loans = await tools.myLoans();
           remember(loans.map((l) => l.card));
-          for (const l of loans) state.dates.add(dayKey(l.dueDate));
+          for (const l of loans) state.dates.add(l.dueDate);
           return loans.map((l) => ({
             ref: l.ref,
             id: l.card.workId,

@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { CircuitBreaker } from "../src/breaker";
-import { runLibrarian } from "../src/librarian";
+import { DEMO_NOTE, runLibrarian, unbackedClaim } from "../src/librarian";
+import { INSTRUCTIONS } from "../src/prompt";
+import { templateAnswer } from "../src/template";
 import { apiError, rateLimited, scriptedModel } from "../src/testing";
 import { librarianToolSet, newTurnState } from "../src/tools";
-import type { LibrarianEvent } from "../src/types";
+import type { LibrarianEvent, LibrarianTools } from "../src/types";
+import { checkWaits } from "../src/waits";
 import { card, fakeTools } from "./fakes";
 
 async function collect(gen: AsyncGenerator<LibrarianEvent>) {
@@ -1026,5 +1029,219 @@ describe("librarianToolSet", () => {
       expect(t.description?.length).toBeLessThanOrEqual(80);
       expect(t.description).not.toMatch(/[.?!]\s/);
     }
+  });
+});
+
+/** One model turn: the scripted steps, then the events. */
+async function modelTurn(
+  steps: Parameters<typeof scriptedModel>[0],
+  message: string,
+  opts: { breaker?: CircuitBreaker; tools?: LibrarianTools } = {},
+) {
+  const { model } = scriptedModel(steps);
+  return collect(
+    runLibrarian({
+      providers: [{ name: "groq", model }],
+      breaker: opts.breaker ?? new CircuitBreaker(),
+      tools: opts.tools ?? fakeTools().tools,
+      message,
+    }),
+  );
+}
+
+const klaraAvailability = {
+  tools: [
+    {
+      name: "check_availability",
+      input: { workId: "kosha:klara-and-the-sun" },
+    },
+  ],
+};
+
+describe("waits in a model answer (C1)", () => {
+  it("adds the demo note to a true demo wait the answer didn't label, and keeps the model's answer", async () => {
+    const said =
+      "Every copy of [[work:kosha:klara-and-the-sun]] is out; a new hold waits about 9–16 days.";
+    const ev = await modelTurn(
+      [klaraAvailability, { text: said }],
+      "Is Klara and the Sun available?",
+    );
+    expect(text(ev)).toBe(`${said}${DEMO_NOTE}`);
+    expect(DEMO_NOTE).toBe(" (Wait times here are demo estimates.)");
+    expect(ev.some((e) => e.type === "replace")).toBe(false);
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+    expect(ev.filter((e) => e.type === "cards").at(-1)).toMatchObject({
+      items: [{ workId: "kosha:klara-and-the-sun" }],
+    });
+  });
+
+  it("puts the demo note in the replace when narration came first", async () => {
+    const said =
+      "Every copy of [[work:kosha:klara-and-the-sun]] is out; a new hold waits 9 to 16 days.";
+    const ev = await modelTurn(
+      [{ ...klaraAvailability, text: "Let me check. " }, { text: said }],
+      "Is Klara and the Sun available?",
+    );
+    expect(ev.filter((e) => e.type === "replace").at(-1)).toEqual({
+      type: "replace",
+      text: `${said}${DEMO_NOTE}`,
+    });
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+  });
+
+  it("replaces a wait range no tool returned", async () => {
+    const breaker = new CircuitBreaker();
+    const failure = vi.spyOn(breaker, "failure");
+    const ev = await modelTurn(
+      [
+        klaraAvailability,
+        {
+          text: "Every copy of [[work:kosha:klara-and-the-sun]] is out; a new hold waits about 9–17 days (demo estimate).",
+        },
+      ],
+      "Is Klara and the Sun available?",
+      { breaker },
+    );
+    expect(ev.filter((e) => e.type === "replace")).toHaveLength(1);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+    expect(failure).toHaveBeenCalledWith("groq", "ambiguous");
+  });
+
+  it("replaces a wait when this turn's tools returned none", async () => {
+    const ev = await modelTurn(
+      [
+        { tools: [{ name: "search_catalog", input: { query: "klara" } }] },
+        {
+          text: "[[work:kosha:klara-and-the-sun]] should be back in about 3 days.",
+        },
+      ],
+      "Is Klara and the Sun available?",
+    );
+    expect(ev.filter((e) => e.type === "replace")).toHaveLength(1);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+  });
+
+  it("leaves a loan period alone: it is no wait", async () => {
+    const ev = await modelTurn(
+      [
+        { tools: [{ name: "search_catalog", input: { query: "robot" } }] },
+        {
+          text: "[[work:kosha:the-wild-robot]] is on the shelf, and it's a 14 days loan.",
+        },
+      ],
+      "something like the wild robot",
+    );
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+  });
+
+  it("passes the template's own wait wording", async () => {
+    const { tools } = fakeTools();
+    const t = await templateAnswer(
+      { intent: "availability", query: "klara" },
+      tools,
+    );
+    expect(t.text).toContain("about 9–16 days (demo estimate)");
+    expect(checkWaits(t.text, [{ low: 9, high: 16, isDemo: true }])).toBe("ok");
+  });
+
+  it("asks the model to label demo waits", () => {
+    expect(INSTRUCTIONS).toContain(
+      '- When a wait is marked demo, say "(demo estimate)" after it.',
+    );
+  });
+});
+
+describe("false claims (C2)", () => {
+  it.each([
+    "I renewed [[work:kosha:x]] until 20 Dec.",
+    "I've reserved a copy for you.",
+    "Your copy is reserved.",
+    "You're now on the waitlist for [[work:kosha:x]].",
+    "You are on the queue for [[work:kosha:x]].",
+    "[[work:kosha:x]] has been reserved for you.",
+    "I've added you to the waitlist.",
+  ])("finds the unbacked claim in %j", (said) => {
+    expect(unbackedClaim(said, [])).toBe(true);
+  });
+
+  it.each([
+    "It is reserved for someone else.",
+    "[[work:kosha:x]] is reserved for another member.",
+    "There's no wait to put in a hold.",
+    "Would you like me to renew it?",
+    "Want me to fill in a hold slip for your cousin?",
+    "I’ve filled in a hold slip if you want to join the queue.",
+    "I've put together a few books for you.",
+    "You already have a hold on [[work:kosha:x]].",
+    "You already have [[work:kosha:x]] on loan.",
+    "Which book do you mean? Give me a title, author or subject.",
+  ])("finds no claim in %j", (said) => {
+    const hold = {
+      actionId: "a",
+      kind: "hold" as const,
+      slip: { title: "x", authorLine: "", fields: [] },
+    };
+    // The template's slip sentence is backed by its own hold slip.
+    const backed = said.startsWith("I’ve filled in") ? [hold] : [];
+    expect(unbackedClaim(said, backed)).toBe(false);
+  });
+
+  it.each([
+    "I renewed [[work:kosha:godaan]] until 10 Dec.",
+    "I've reserved a copy for you.",
+    "Your copy is reserved.",
+    "You're now on the waitlist for [[work:kosha:klara-and-the-sun]].",
+  ])("replaces %j when no slip backs it", async (said) => {
+    const ev = await modelTurn(
+      [
+        {
+          tools: [
+            { name: "search_catalog", input: { query: "klara" } },
+            { name: "my_loans", input: {} },
+          ],
+        },
+        { text: `[[work:kosha:klara-and-the-sun]] is out. ${said}` },
+      ],
+      "Can you hold Klara and the Sun for me?",
+    );
+    expect(ev.some((e) => e.type === "replace")).toBe(true);
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+  });
+});
+
+describe("dates (L1, L2)", () => {
+  it("replaces a loan date written with the wrong year", async () => {
+    const ev = await modelTurn(
+      [
+        { tools: [{ name: "my_loans", input: {} }] },
+        { text: "[[work:kosha:clean-code]] is due 13 December 2027." },
+      ],
+      "What do I have out right now?",
+    );
+    expect(done(ev)).toEqual({ type: "done", source: "template" });
+  });
+
+  it("keeps a loan date written with its own year", async () => {
+    const ev = await modelTurn(
+      [
+        { tools: [{ name: "my_loans", input: {} }] },
+        { text: "[[work:kosha:clean-code]] is due 13 December 2026." },
+      ],
+      "What do I have out right now?",
+    );
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
+  });
+
+  it("lets the answer echo a date the member wrote", async () => {
+    const ev = await modelTurn(
+      [
+        { tools: [{ name: "my_loans", input: {} }] },
+        {
+          text: "Nothing is due 15 Dec. [[work:kosha:clean-code]] is due 13 Dec.",
+        },
+      ],
+      "is anything due 15 Dec?",
+    );
+    expect(done(ev)).toEqual({ type: "done", source: "groq" });
   });
 });

@@ -11,3 +11,4 @@ export * from "./template";
 export * from "./tokens";
 export * from "./tools";
 export * from "./types";
+export * from "./waits";
