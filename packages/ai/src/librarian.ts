@@ -22,19 +22,21 @@ export const TIMEOUTS = { firstChunkMs: 8_000, totalMs: 30_000 };
 export const MAX_STEPS = 3;
 
 // The false-claim check: an answer may say a hold or renewal is done only if this turn made the
-// matching proposal. Checked clause by clause; a clause that only offers is not a claim.
-const CLAUSE = /[.?!;,—–]|\s-\s/;
-const OFFER =
-  /\b(want me to|shall I|should I|would you like|do you want|ask me to|I can|I could|I(?:'|’)ll|I will|can I|let me know if)\b/i;
+// matching proposal. Checked sentence by sentence (never split at commas, so "I've, as you asked,
+// placed a hold" stays whole). An offer never excuses a claim; instead the patterns below only
+// match a completed action, so offers do not match them in the first place.
+const SENTENCE = /[.?!;](?=\s|$)|\s-\s/;
 const ACTED =
   "(filled in|filled out|made|placed|put|reserved|renewed|prepared|set up|submitted|held|booked|arranged|added)";
+// Between the subject and the verb, a modal ("I can put", "I’ll put", "I'd be happy to put")
+// makes it an offer, not a done thing.
+const NO_MODAL =
+  "(?:(?!\\b(?:can|could|will|would|shall|should|may|might|ll|d)\\b)[^.?!;])*";
 const DONE_BY_ME = new RegExp(
-  `\\b(I(?:'|’)?ve|I have|I|we(?:'|’)?ve|done)\\b[^.?!;]*\\b${ACTED}\\b[^.?!;]*\\b(slip|hold|renewal|reservation|it)\\b`,
-  "i",
-);
-// "I've …" is a completed claim even beside an offer ("I can confirm I've placed your hold").
-const PERFECT = new RegExp(
-  `\\b(I(?:'|’)?ve|I have|we(?:'|’)?ve|we have)\\b[^.?!;]*\\b${ACTED}\\b`,
+  // Not an inverted question ("Shall I put…"); not an infinitive ("want me to put…").
+  "(?<!\\b(?:shall|should|can|could|will|would|do|did|may|might)\\s+)" +
+    `\\b(I(?:'|’)?ve|I have|I|we(?:'|’)?ve|we have|done)\\b${NO_MODAL}` +
+    `(?<!\\bto\\s)\\b${ACTED}\\b[^.?!;]*\\b(slip|hold|renewal|reservation|it)\\b`,
   "i",
 );
 const PASSIVE =
@@ -45,11 +47,10 @@ const RENEW_WORDS = /\brenew/i;
 /** True when the answer claims a hold or renewal that no proposal of the same kind backs. */
 export function unbackedClaim(text: string, proposals: Proposal[]): boolean {
   const made = new Set(proposals.map((p) => p.kind));
-  return text.split(CLAUSE).some((clause) => {
-    if (OFFER.test(clause) && !PERFECT.test(clause)) return false;
-    if (!DONE_BY_ME.test(clause) && !PASSIVE.test(clause)) return false;
-    const hold = HOLD_WORDS.test(clause);
-    const renew = RENEW_WORDS.test(clause);
+  return text.split(SENTENCE).some((sentence) => {
+    if (!DONE_BY_ME.test(sentence) && !PASSIVE.test(sentence)) return false;
+    const hold = HOLD_WORDS.test(sentence);
+    const renew = RENEW_WORDS.test(sentence);
     // A claim naming only a slip (or "it") is backed by any proposal.
     if (!hold && !renew) return made.size === 0;
     return (hold && !made.has("hold")) || (renew && !made.has("renew"));

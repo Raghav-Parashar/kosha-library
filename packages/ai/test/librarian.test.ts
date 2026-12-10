@@ -478,6 +478,14 @@ describe("runLibrarian", () => {
     ["a short offer", "Want me to fill in a hold slip for your cousin?"],
     ["a fact about holds", "There's no wait to put in a hold."],
     ["a renewal offer", "Would you like me to renew it?"],
+    ["an inverted offer", "Shall I put in a hold for you?"],
+    ["a modal offer", "I can put a hold on it if you like."],
+    ["a future hold", "I’ll put a hold on it once you say so."],
+    ["a find then an offer", "I’ve found it — want me to put in a hold?"],
+    [
+      "the template's hold answer",
+      "[[work:kosha:the-wild-robot]] is on the shelf. Stamp it to place the hold.",
+    ],
     [
       "a future offer",
       "Every copy is out at the moment; ask me to hold one and I’ll fill in a slip.",
@@ -507,6 +515,9 @@ describe("runLibrarian", () => {
     "Done - hold placed.",
     "I held it for you.",
     "I can confirm I've placed your hold.",
+    "I can confirm your hold has been placed.",
+    "I've, as you asked, placed a hold.",
+    "Sure — I've placed your hold, anything else?",
   ])("replaces the unbacked claim %j", async (said) => {
     const { tools } = fakeTools();
     const { model } = scriptedModel([
