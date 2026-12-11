@@ -4,12 +4,15 @@ import { SignOutButton } from "./SignOutButton";
 
 export const HEADER_H = 57;
 
-/** Member chrome: the same header in every member room; the room below changes. */
+/**
+ * Member chrome: the same header in every member room; the room below changes. A room with no
+ * link of its own here (the book page) marks none as current.
+ */
 export function MemberHeader({
   current,
   memberName,
 }: {
-  current: "home" | "ask";
+  current: "home" | "ask" | "book";
   memberName?: string;
 }) {
   return (

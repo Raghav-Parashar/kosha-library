@@ -760,6 +760,312 @@ html.no-grain body::before {
   box-shadow: inset 0 8px 0 rgba(0, 0, 0, 0.08);
 }
 
+/* ---------- The open book (Book page), ported from the artifact MK.book and .bp ---------- */
+.book-spread {
+  /* The spread keeps its own paper and ink in dark mode too (rooms keep their palettes). */
+  --ink: var(--room-ink);
+  --ink-2: #5c554b;
+  --sheet: var(--room-paper);
+  --line: rgba(28, 26, 23, 0.12);
+  --spread-max-h: var(--book-spread-maxvh);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  /* A 1fr row in a grid with a max-height is clamped to it, so the right page can scroll. */
+  grid-template-rows: minmax(0, 1fr);
+  width: min(var(--book-spread-w), var(--book-spread-maxvw));
+  max-height: var(--spread-max-h);
+  margin: 0 auto;
+  border-radius: 6px;
+  color: var(--ink-2);
+  box-shadow: 0 30px 60px -30px rgba(60, 40, 10, 0.6);
+}
+.book-spread[data-variant="page"] {
+  --spread-max-h: max(560px, calc(100svh - var(--header-h, 57px) - 64px));
+}
+.book-page-left,
+.book-page-right {
+  background: var(--sheet);
+  padding: 28px;
+}
+.book-page-left {
+  border-radius: 6px 0 0 6px;
+  box-shadow: inset -20px 0 30px -20px rgba(0, 0, 0, 0.2);
+  perspective: 900px;
+  /* It does not scroll; this only catches a description too long for the spread. */
+  overflow-y: auto;
+}
+.book-page-right {
+  border-radius: 0 6px 6px 0;
+  box-shadow: inset 20px 0 30px -20px rgba(0, 0, 0, 0.2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.book-top {
+  display: flex;
+  gap: 22px;
+  align-items: flex-start;
+}
+.book-cover-stage {
+  flex: none;
+  perspective: 900px;
+  padding-bottom: 14px;
+}
+.book-cover {
+  width: var(--book-cover-w);
+  height: var(--book-cover-h);
+  border-radius: 3px 8px 8px 3px;
+  padding: 26px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  box-shadow:
+    inset 10px 0 0 rgba(0, 0, 0, 0.2),
+    0 30px 40px -20px rgba(0, 0, 0, 0.6);
+  transform: rotateY(var(--book-cover-rest));
+  transition: transform var(--dur-micro) linear;
+}
+.book-cover-title {
+  font: 400 28px / 1.05 var(--font-display);
+  overflow-wrap: anywhere;
+}
+.book-cover-author {
+  font: 500 13px var(--font-sans);
+  opacity: 0.85;
+}
+.book-details {
+  flex: 1;
+}
+.book-title {
+  font: 400 38px / 1.05 var(--font-display);
+  color: var(--ink);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.book-spread .by {
+  color: var(--ink-2);
+  margin: 4px 0 14px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.book-ids {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 14px;
+  font: 13px / 1.6 var(--font-mono);
+  color: var(--ink);
+}
+.book-subjects,
+.book-description {
+  margin: 18px 0 0;
+  font-size: 15px;
+  line-height: 1.55;
+  max-width: 62ch;
+}
+.book-label {
+  font: 600 12px var(--font-sans);
+  color: var(--ink-2);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.book-subjects {
+  color: var(--ink);
+}
+.book-h {
+  font: 400 24px / 1.1 var(--font-display);
+  color: var(--ink);
+  margin: 22px 0 8px;
+}
+.book-page-right > .book-h:first-child {
+  margin-top: 0;
+}
+.book-note,
+.q-empty {
+  font-size: 14px;
+  margin: 6px 0 0;
+}
+.cp {
+  width: 100%;
+  border-collapse: collapse;
+  font: 13.5px var(--font-mono);
+  color: var(--ink);
+  margin: 12px 0 18px;
+}
+.cp td,
+.cp th {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.cp th {
+  font: 600 12px var(--font-sans);
+  color: var(--ink-2);
+}
+.cp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cp-status > i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+.cp-status[data-tone="on-shelf"] {
+  color: var(--on-shelf);
+  font-weight: 600;
+}
+.cp-status[data-tone="on-shelf"] > i {
+  background: var(--on-shelf);
+}
+.cp-status[data-tone="out"] > i,
+.cp-status[data-tone="waiting"] > i {
+  background: var(--waitlist);
+}
+.ed {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+.ed li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ed-isbn,
+.ed-count {
+  font: 12.5px var(--font-mono);
+  color: var(--ink-2);
+}
+.q-note {
+  font: 12px var(--font-mono);
+  color: var(--ink-2);
+  vertical-align: 3px;
+}
+.q-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.q {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 13.5px var(--font-sans);
+  color: var(--ink);
+  margin: 6px 0;
+}
+.q > span:first-child {
+  width: 110px;
+  flex: none;
+}
+.q[data-you] > span:first-child {
+  font-weight: 600;
+}
+.q-track {
+  flex: 0 1 240px;
+}
+.q-bar {
+  display: block;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--waitlist);
+  transform-origin: 0 50%;
+  animation: q-grow var(--book-bars-ms) var(--ease-arrive) both;
+  animation-delay: calc(
+    var(--q-delay, 0ms) +
+    var(--i, 0) *
+    var(--book-bars-stagger)
+  );
+}
+.q[data-you] .q-bar {
+  background: var(--marigold);
+}
+.q[data-new] {
+  animation: q-rise var(--book-you-ms) var(--ease-arrive) both;
+}
+.q[data-new] .q-bar {
+  animation-delay: 0ms;
+}
+.q-wait {
+  font: 12px var(--font-mono);
+  white-space: nowrap;
+}
+@keyframes q-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes q-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--book-you-y));
+  }
+}
+.book-actions {
+  margin-top: 18px;
+}
+.book-actions:empty {
+  display: none;
+}
+@media (max-width: 759px) {
+  .book-spread,
+  .book-spread[data-variant="page"] {
+    display: block;
+    width: 100%;
+    max-height: none;
+  }
+  .book-page-left,
+  .book-page-right {
+    box-shadow: none;
+    overflow: visible;
+    padding: 22px 18px;
+  }
+  .book-page-left {
+    border-radius: 6px 6px 0 0;
+    padding-bottom: 4px;
+  }
+  .book-page-right {
+    border-radius: 0 0 6px 6px;
+  }
+  .book-top {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .book-details {
+    align-self: stretch;
+  }
+  .book-cover {
+    width: var(--book-cover-phone-w);
+    height: var(--book-cover-phone-h);
+    padding: 18px 14px;
+  }
+  .book-cover-title {
+    font-size: 20px;
+  }
+  .book-cover-author {
+    font-size: 11px;
+  }
+  .book-title {
+    font-size: 32px;
+  }
+}
+
+/* ---------- Book page skeleton: the spread's shape while the book streams in ---------- */
+.book-skeleton .sk {
+  border-radius: 4px;
+  background: rgba(28, 26, 23, 0.07);
+}
+
 /* ---------- Reduced motion: final states only ---------- */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -778,5 +1084,13 @@ html.no-grain body::before {
   .catalogue-card:hover,
   .catalogue-card:focus-visible {
     transform: none;
+  }
+  .book-cover {
+    transform: rotateY(var(--book-cover-rest)) !important;
+    transition: none;
+  }
+  .q-bar,
+  .q[data-new] {
+    animation: none !important;
   }
 }
