@@ -151,8 +151,8 @@ export interface WaitEstimate {
 
 /**
  * Predicted wait for the hold at `position`. The queue is first in, first out: whichever copy comes
- * back first goes to the earliest person still waiting, who keeps it for a median loan. Simulated
- * place by place, so a later place never waits less than an earlier one. Null when nothing circulates.
+ * back first goes to the earliest person still waiting, who keeps it for a median loan, so a later
+ * place never waits less than an earlier one. Null when nothing circulates.
  */
 export function predictWait(input: WaitInput): WaitEstimate | null {
   const { position, copies, medianLoanDays } = input;
@@ -162,15 +162,20 @@ export function predictWait(input: WaitInput): WaitEstimate | null {
     .sort((a, b) => a - b);
   while (remaining.length < copies) remaining.push(medianLoanDays);
   const free = remaining.slice(0, copies);
-  let days = 0;
-  for (let place = 1; place <= position; place++) {
-    let soonest = 0;
-    for (let c = 1; c < free.length; c++) {
-      if ((free[c] as number) < (free[soonest] as number)) soonest = c;
-    }
-    days = free[soonest] as number;
-    free[soonest] = days + medianLoanDays;
+  // Copy i comes back at free[i], free[i] + m, free[i] + 2m, … and each return serves the next
+  // place in line. Place `position` is served at the earliest day by which `position` returns have
+  // happened: found by binary search, so a long queue costs no more than a short one.
+  const m = Math.max(1, Math.round(medianLoanDays));
+  const returnsBy = (t: number) =>
+    free.reduce((n, f) => (t < f ? n : n + Math.floor((t - f) / m) + 1), 0);
+  let lo = Math.min(...free);
+  let hi = lo + (position - 1) * m;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (returnsBy(mid) >= position) hi = mid;
+    else lo = mid + 1;
   }
+  const days = lo;
   return {
     kind: "estimate",
     days,

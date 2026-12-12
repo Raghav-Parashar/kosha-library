@@ -229,6 +229,54 @@ describe("predictWait", () => {
     }
   });
 
+  it("matches a place-by-place simulation, and a long queue stays cheap", () => {
+    const simulate = (
+      position: number,
+      left: number[],
+      copies: number,
+      m: number,
+    ) => {
+      const free = left
+        .map((d) => Math.max(1, Math.ceil(d)))
+        .sort((a, b) => a - b);
+      while (free.length < copies) free.push(m);
+      free.length = copies;
+      let days = 0;
+      for (let p = 1; p <= position; p++) {
+        const i = free.indexOf(Math.min(...free));
+        days = free[i] as number;
+        free[i] = days + m;
+      }
+      return days;
+    };
+    for (const [copies, left, m] of [
+      [1, [3], 14],
+      [3, [1, 1, 40], 7],
+      [4, [-2, 9], 21],
+      [2, [], 10],
+    ] as const) {
+      for (let position = 1; position <= 30; position++) {
+        expect(
+          predictWait({
+            position,
+            copies,
+            daysLeftOnLoans: [...left],
+            medianLoanDays: m,
+          })?.days,
+        ).toBe(simulate(position, [...left], copies, m));
+      }
+    }
+    const t = performance.now();
+    const far = predictWait({
+      position: 5_000_000,
+      copies: 50,
+      daysLeftOnLoans: [1, 400],
+      medianLoanDays: 1,
+    });
+    expect(performance.now() - t).toBeLessThan(50);
+    expect(far?.days).toBeGreaterThan(0);
+  });
+
   it("has no estimate when nothing circulates", () => {
     expect(
       predictWait({
