@@ -191,6 +191,44 @@ describe("predictWait", () => {
     expect(w?.highDays).toBeGreaterThanOrEqual(days);
   });
 
+  it("follows the queue order: 2 copies due in 1 and 22 days, median 14", () => {
+    const days = [1, 2, 3, 4, 5].map(
+      (position) =>
+        predictWait({
+          position,
+          copies: 2,
+          daysLeftOnLoans: [1, 22],
+          medianLoanDays: 14,
+        })?.days,
+    );
+    expect(days).toEqual([1, 15, 22, 29, 36]);
+  });
+
+  it("never gives a later place a shorter wait than an earlier one", () => {
+    let seed = 20261211;
+    const rand = (n: number) => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return Math.floor((seed / 4294967296) * n);
+    };
+    for (let i = 0; i < 300; i++) {
+      const copies = 1 + rand(5);
+      const loans = rand(copies + 1);
+      const left = Array.from({ length: loans }, () => rand(60) - 5);
+      const median = 1 + rand(30);
+      let prev = 0;
+      for (let position = 1; position <= 25; position++) {
+        const w = predictWait({
+          position,
+          copies,
+          daysLeftOnLoans: left,
+          medianLoanDays: median,
+        });
+        expect(w?.days).toBeGreaterThanOrEqual(prev);
+        prev = w?.days ?? prev;
+      }
+    }
+  });
+
   it("has no estimate when nothing circulates", () => {
     expect(
       predictWait({
