@@ -1058,6 +1058,24 @@ html.no-grain body::before {
   .book-title {
     font-size: 32px;
   }
+  /* Too narrow for label, bar and wait on one line: the bar goes under the label and the wait. */
+  .q {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "label wait" "track track";
+    row-gap: 4px;
+    margin: 10px 0;
+  }
+  .q > span:first-child {
+    grid-area: label;
+    width: auto;
+  }
+  .q-track {
+    grid-area: track;
+  }
+  .q-wait {
+    grid-area: wait;
+  }
 }
 
 /* ---------- Book page skeleton: the spread's shape while the book streams in ---------- */
