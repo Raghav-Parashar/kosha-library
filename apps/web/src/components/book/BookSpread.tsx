@@ -56,7 +56,12 @@ export function BookSpread({
       data-variant={variant}
       aria-labelledby={titleId}
     >
-      <section className="book-page-left" aria-label="About the book">
+      <section
+        className="book-page-left"
+        aria-label="About the book"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a long description scrolls this page on its own, so it takes focus for keyboard scrolling (WCAG 2.1.1).
+        tabIndex={0}
+      >
         <div className="book-top">
           <BookCover
             title={data.title}
@@ -163,7 +168,13 @@ export function BookSpread({
             predicted wait ({isDemo ? "demo estimate" : "estimate"})
           </span>
         </h3>
-        <BookLive data={data} isDemo={isDemo} growDelay={growDelay} />
+        <BookLive
+          // A dialog kept hidden by Next keeps its state: fresh data starts afresh.
+          key={data.now}
+          data={data}
+          isDemo={isDemo}
+          growDelay={growDelay}
+        />
       </section>
     </article>
   );

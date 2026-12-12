@@ -39,7 +39,11 @@ export async function renewLoan(
         RENEW_REFUSALS[problem.code ?? ""] ?? problem.title ?? NETWORK_FAILURE,
     };
   }
-  const loan = (await res.json()) as { dueDate: string; renewals?: number };
+  const loan = (await res.json().catch(() => null)) as {
+    dueDate: string;
+    renewals?: number;
+  } | null;
+  if (!loan?.dueDate) return { ok: false, refused: NETWORK_FAILURE };
   return {
     ok: true,
     dueDate: loan.dueDate,

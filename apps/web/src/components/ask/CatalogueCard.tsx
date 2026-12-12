@@ -70,7 +70,7 @@ export function CatalogueCard({
         type="button"
         className="catalogue-card-ask"
         onClick={() => onAsk(card)}
-        aria-label={`Ask Kosha about ${card.title}`}
+        aria-label={`Ask about this book: ${card.title}`}
       >
         Ask about this book
       </button>

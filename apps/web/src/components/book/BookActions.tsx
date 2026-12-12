@@ -95,7 +95,17 @@ export function BookActions({
       setWorking(false);
       return;
     }
-    const h = (await res.json()) as PlacedHold;
+    const h = (await res.json().catch(() => null)) as PlacedHold | null;
+    if (!h?.id) {
+      // The hold may well be placed; a reload shows your real place. Never make one up.
+      setAlert(
+        "Your hold went in, but the page couldn’t read it. Reload to see your place.",
+      );
+      setWorking(false);
+      return;
+    }
+    const demo =
+      data.waitForNewHold?.isDemo ?? data.queue.positions.some((p) => p.isDemo);
     const wait = h.wait
       ? {
           lowDays: h.wait.lowDays,
@@ -114,8 +124,18 @@ export function BookActions({
         pickupShelf: shelf,
         wait: null,
       });
+    } else if (h.position === null) {
+      setStamp("HOLD PLACED");
+      setHold({
+        id: h.id,
+        status: "waiting",
+        position: null,
+        readyUntil: null,
+        pickupShelf: null,
+        wait,
+      });
     } else {
-      const position = h.position ?? data.queue.total + 1;
+      const position = h.position;
       setStamp(`YOU ARE ${ordinal(position)}`);
       setHold({
         id: h.id,
@@ -129,7 +149,7 @@ export function BookActions({
         position,
         lowDays: wait?.lowDays ?? 0,
         highDays: wait?.highDays ?? 0,
-        isDemo: wait?.isDemo ?? false,
+        isDemo: wait?.isDemo ?? demo,
         you: true,
       });
     }

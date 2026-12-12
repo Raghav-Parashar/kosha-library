@@ -46,7 +46,7 @@ export async function loadBook(
   const [lib, copies, queue] = await Promise.all([
     loadLibrary(db, libraryId),
     copiesForWork(db, libraryId, workId, now),
-    holdQueue(db, libraryId, actor, workId, now),
+    holdQueue(db, libraryId, actor, workId, now, 5, holdEditionId),
   ]);
 
   let disc: BookData["discovery"] = null;

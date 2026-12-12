@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import {
-  type KeyboardEvent,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -45,11 +44,13 @@ export function BookDialog({
 
   // Next keeps a closed dialog hidden in an <Activity>; reopening it reruns effects, not state.
   // Arm the ghost again whenever it is shown straight after a click on a spine.
+  // Without a fresh opener (Back/Forward), a ghost cut off mid-flight must not keep the cover hidden.
   useLayoutEffect(() => {
-    if (freshOpener() && !prefersReducedMotion()) setGhost("pending");
+    setGhost(freshOpener() && !prefersReducedMotion() ? "pending" : "done");
   }, []);
 
-  // Focus in, scroll lock; on close, focus back to whatever opened the dialog.
+  // Focus in, scroll lock, the room behind made inert; on close, focus back to the opener.
+  const backdrop = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const opener =
       freshOpener()?.el ??
@@ -60,8 +61,44 @@ export function BookDialog({
     const root = document.documentElement;
     const overflow = root.style.overflow;
     root.style.overflow = "hidden";
+    const behind = [...document.body.children].filter(
+      (el): el is HTMLElement =>
+        el instanceof HTMLElement &&
+        el !== backdrop.current &&
+        !el.contains(backdrop.current) &&
+        !el.inert,
+    );
+    for (const el of behind) el.inert = true;
     closer.current?.focus({ preventScroll: true });
+
+    // Esc and the Tab trap work wherever focus is, even after a click on plain text in the panel.
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        router.back();
+        return;
+      }
+      const p = panel.current;
+      if (e.key !== "Tab" || !p) return;
+      const items = [...p.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (el) => el.getClientRects().length > 0,
+      );
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) return;
+      const inside = p.contains(document.activeElement);
+      if (e.shiftKey && (!inside || document.activeElement === first)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (!inside || document.activeElement === last)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
     return () => {
+      document.removeEventListener("keydown", onKey);
+      for (const el of behind) el.inert = false;
       root.style.overflow = overflow;
       const back =
         opener?.isConnected === true
@@ -71,7 +108,7 @@ export function BookDialog({
         back.setAttribute("tabindex", "-1");
       back?.focus({ preventScroll: true });
     };
-  }, []);
+  }, [router]);
 
   // Spine to cover: wait for the panel to settle and the cover to arrive, then fly.
   useEffect(() => {
@@ -92,32 +129,11 @@ export function BookDialog({
     };
   }, [ghost]);
 
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      router.back();
-      return;
-    }
-    if (e.key !== "Tab" || !panel.current) return;
-    const items = [
-      ...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE),
-    ].filter((el) => el.getClientRects().length > 0);
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) return;
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
-
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a backdrop click closes, as Esc and Close do; the keyboard path is Esc.
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Esc is handled on the dialog itself.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Esc is handled on the document while open.
     <div
+      ref={backdrop}
       className="book-dialog-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) router.back();
@@ -130,7 +146,7 @@ export function BookDialog({
         aria-labelledby={titleId}
         className="book-dialog"
         data-ghost={ghost}
-        onKeyDown={onKeyDown}
+        tabIndex={-1}
       >
         <button
           ref={closer}
