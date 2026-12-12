@@ -706,11 +706,11 @@ html.no-grain body::before {
 }
 .catalogue-card {
   display: grid;
-  grid-template-columns: 54px 1fr;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
   align-items: center;
   width: 100%;
-  padding: 12px 14px;
+  padding: 12px 12px 12px 14px;
   border: 0;
   border-top: 2px solid rgba(142, 47, 42, 0.6);
   border-radius: 4px;
@@ -723,13 +723,38 @@ html.no-grain body::before {
     box-shadow var(--card-lift-ms) var(--ease-arrive);
 }
 .catalogue-card:hover,
-.catalogue-card:focus-visible {
+.catalogue-card:focus-within {
   transform: translateY(var(--card-lift));
   box-shadow: 0 14px 20px -10px rgba(0, 0, 0, 0.6);
 }
-.catalogue-card:focus-visible {
+.catalogue-card-link {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 3px;
+}
+.catalogue-card-link:focus-visible,
+.catalogue-card-ask:focus-visible {
   outline: 2px solid var(--marigold);
-  outline-offset: 2px;
+  outline-offset: 3px;
+}
+.catalogue-card-ask {
+  max-width: 88px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px dashed rgba(29, 92, 88, 0.6);
+  border-radius: 8px;
+  background: transparent;
+  font: 600 11px / 1.25 var(--font-mono);
+  color: var(--cloth-teal-2);
+  text-align: center;
+  cursor: pointer;
+}
+.catalogue-card-ask:hover {
+  border-style: solid;
 }
 .desk-sheet {
   min-height: 520px;
@@ -1107,6 +1132,94 @@ html.no-grain body::before {
   }
 }
 
+/* ---------- The book as a dialog over the room (spec §2, §6; catalogue "Spine → cover") ---------- */
+.book-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  overscroll-behavior: contain;
+  background: rgba(28, 26, 23, var(--book-overlay-alpha));
+  animation: book-backdrop-in var(--book-overlay-ms) linear both;
+}
+.book-dialog {
+  position: relative;
+  animation:
+    book-panel-fade var(--book-panel-fade-ms) var(--ease-arrive) both,
+    book-panel-rise var(--book-panel-ms) var(--ease-arrive) both;
+}
+.book-dialog[data-ghost="pending"] .book-cover {
+  visibility: hidden;
+}
+.book-dialog-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 2;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid rgba(28, 26, 23, 0.25);
+  border-radius: 6px;
+  background: rgba(251, 247, 238, 0.9);
+  font: 600 12px var(--font-mono);
+  color: #1c1a17;
+  cursor: pointer;
+}
+.book-dialog-close:hover {
+  border-color: rgba(28, 26, 23, 0.55);
+}
+.book-ghost {
+  position: fixed;
+  z-index: 70;
+  border-radius: 3px;
+  pointer-events: none;
+  box-shadow:
+    inset 10px 0 0 rgba(0, 0, 0, 0.2),
+    0 30px 40px -20px rgba(0, 0, 0, 0.6);
+}
+.book-message {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 72px 28px;
+  border-radius: 6px;
+  background: var(--room-paper);
+  color: var(--room-ink);
+}
+@keyframes book-backdrop-in {
+  from {
+    background: rgba(28, 26, 23, 0);
+  }
+}
+@keyframes book-panel-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes book-panel-rise {
+  from {
+    transform: translateY(var(--book-panel-y));
+  }
+}
+@media (max-width: 759px) {
+  /* On phones the dialog is a full-height sheet that scrolls as one. */
+  .book-dialog-backdrop {
+    place-items: stretch;
+  }
+  .book-dialog {
+    height: 100dvh;
+    overflow-y: auto;
+    background: var(--room-paper, #fbf7ee);
+  }
+  .book-dialog .book-spread {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .book-dialog .book-page-left {
+    padding-top: 52px;
+  }
+}
+
 /* ---------- Book page skeleton: the spread's shape while the book streams in ---------- */
 .book-skeleton .sk {
   border-radius: 4px;
@@ -1129,7 +1242,7 @@ html.no-grain body::before {
     animation: none !important;
   }
   .catalogue-card:hover,
-  .catalogue-card:focus-visible {
+  .catalogue-card:focus-within {
     transform: none;
   }
   .book-cover {
@@ -1137,7 +1250,9 @@ html.no-grain body::before {
     transition: none;
   }
   .q-bar,
-  .q[data-new] {
+  .q[data-new],
+  .book-dialog-backdrop,
+  .book-dialog {
     animation: none !important;
   }
 }

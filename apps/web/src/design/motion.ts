@@ -310,6 +310,11 @@ export function motionCssVars(): Record<string, string> {
     "--book-bars-stagger": `${MOTION.book.bars.stagger}ms`,
     "--book-you-y": `${MOTION.book.youBar.y}px`,
     "--book-you-ms": `${MOTION.book.youBar.duration}ms`,
+    "--book-overlay-alpha": `${MOTION.spineToCover.overlay.alpha}`,
+    "--book-overlay-ms": `${MOTION.spineToCover.overlay.duration}ms`,
+    "--book-panel-y": `${MOTION.spineToCover.panel.y}px`,
+    "--book-panel-fade-ms": `${MOTION.spineToCover.panel.opacityMs}ms`,
+    "--book-panel-ms": `${MOTION.spineToCover.panel.transformMs}ms`,
     "--pocket-lift": `${MOTION.pocket.hoverLift.y}px`,
     "--pocket-lift-ms": `${MOTION.pocket.hoverLift.duration}ms`,
   };
