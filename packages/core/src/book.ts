@@ -29,6 +29,8 @@ export interface QueuePosition {
 
 export interface HoldQueueView {
   total: number;
+  /** The edition whose queue this is; null when the work has none. */
+  editionId: string | null;
   positions: QueuePosition[];
 }
 
@@ -79,6 +81,12 @@ export async function copiesForWork(
   }));
 }
 
+/**
+ * The holds queue a reader of this work stands in. Holds are kept per edition (positions, waits and
+ * the place POST /holds returns all count one edition), so this is one edition's queue: the one the
+ * asker holds, else `editionId` (where a new hold would go), else the edition with the most waiting.
+ * Positions only, plus `you` for the asker's own place; no member id leaves core.
+ */
 export async function holdQueue(
   db: Db,
   libraryId: string,
@@ -86,24 +94,37 @@ export async function holdQueue(
   workId: string,
   now = new Date(),
   max = 5,
+  editionId: string | null = null,
 ): Promise<HoldQueueView> {
   const editionIds = await editionIdsOf(db, libraryId, workId);
-  if (editionIds.length === 0) return { total: 0, positions: [] };
-  const waiting = await db
+  if (editionIds.length === 0)
+    return { total: 0, positions: [], editionId: null };
+  const all = await db
     .select({ editionId: hold.editionId, memberId: hold.memberId })
     .from(hold)
     .where(and(inArray(hold.editionId, editionIds), eq(hold.status, "waiting")))
     .orderBy(asc(hold.createdAt), asc(hold.id));
+  const mine = actor
+    ? all.find((h) => h.memberId === actor.memberId)?.editionId
+    : undefined;
+  const counts = new Map<string, number>();
+  for (const h of all)
+    counts.set(h.editionId, (counts.get(h.editionId) ?? 0) + 1);
+  const busiest = [...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0];
+  const queueEdition =
+    mine ??
+    (editionId && editionIds.includes(editionId) ? editionId : null) ??
+    busiest ??
+    editionIds[0] ??
+    null;
+  const waiting = all.filter((h) => h.editionId === queueEdition);
   const lib = await loadLibrary(db, libraryId);
-  const perEdition = new Map<string, number>();
   const positions: QueuePosition[] = [];
   for (const [i, h] of waiting.entries()) {
     const position = i + 1;
-    const inEdition = (perEdition.get(h.editionId) ?? 0) + 1;
-    perEdition.set(h.editionId, inEdition);
     const you = actor !== null && h.memberId === actor.memberId;
     if (position > max && !you) continue;
-    const w = await waitForEdition(db, lib, h.editionId, inEdition, now);
+    const w = await waitForEdition(db, lib, h.editionId, position, now);
     positions.push({
       position,
       lowDays: w?.lowDays ?? 0,
@@ -112,5 +133,5 @@ export async function holdQueue(
       you,
     });
   }
-  return { total: waiting.length, positions };
+  return { total: waiting.length, positions, editionId: queueEdition };
 }

@@ -22,7 +22,9 @@ describe("readingLogFor", () => {
     for (const e of r.items) {
       expect(e.title).toEqual(expect.any(String));
       expect(e.workId).toMatch(/^kosha:/);
-      expect(e.returnedAt.getTime()).toBeGreaterThanOrEqual(e.borrowedAt.getTime());
+      expect(e.returnedAt.getTime()).toBeGreaterThanOrEqual(
+        e.borrowedAt.getTime(),
+      );
     }
     const times = r.items.map((e) => e.returnedAt.getTime());
     expect([...times].sort((a, b) => b - a)).toEqual(times);

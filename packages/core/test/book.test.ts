@@ -1,5 +1,5 @@
 // The book page's reads: copies and the holds queue, never naming another member (spec §3).
-import { hold, member } from "@kosha/db";
+import { copy, edition, hold, member } from "@kosha/db";
 import { and, asc, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { copiesForWork, holdQueue } from "../src/book";
@@ -140,6 +140,71 @@ describe("holdQueue", () => {
       workIdFor("clean-code"),
       demoNow(),
     );
-    expect(q).toEqual({ total: 0, positions: [] });
+    expect(q).toMatchObject({ total: 0, positions: [] });
+  });
+});
+
+describe("holdQueue with two editions", () => {
+  it("is one edition's queue: places match what POST /holds and listHolds count", async () => {
+    const workId = workIdFor("klara-and-the-sun");
+    const first = await t.editionRow("klara-and-the-sun");
+    const [second] = await t.db
+      .insert(edition)
+      .values({
+        libraryId: t.aisha.libraryId,
+        workId,
+        title: "Klara and the Sun",
+      })
+      .returning();
+    await t.db.insert(copy).values({
+      libraryId: t.aisha.libraryId,
+      editionId: second?.id as string,
+      accessionNo: "TEST-2ED-1",
+      barcode: "TEST-2ED-1",
+      shelf: "K-3",
+      status: "on_loan",
+    });
+    const others = memberIds.filter((id) => id !== t.aisha.memberId);
+    // Someone holds the second edition before anyone else.
+    await t.db.insert(hold).values({
+      libraryId: t.aisha.libraryId,
+      memberId: others[0] as string,
+      editionId: second?.id as string,
+      createdAt: demoNow(-30),
+    });
+    const firstWaiting = await t.db
+      .select({ memberId: hold.memberId })
+      .from(hold)
+      .where(
+        and(
+          eq(hold.editionId, first?.id as string),
+          eq(hold.status, "waiting"),
+        ),
+      )
+      .orderBy(asc(hold.createdAt), asc(hold.id));
+    const asker = await t.actorFor(firstWaiting[0]?.memberId as string);
+
+    const q = await holdQueue(
+      t.db,
+      t.aisha.libraryId,
+      asker,
+      workId,
+      demoNow(),
+      50,
+    );
+    expect(q.editionId).toBe(first?.id);
+    expect(q.total).toBe(firstWaiting.length);
+    expect(q.positions.find((p) => p.you)?.position).toBe(1);
+
+    const theirs = await holdQueue(
+      t.db,
+      t.aisha.libraryId,
+      null,
+      workId,
+      demoNow(),
+      50,
+      second?.id as string,
+    );
+    expect(theirs).toMatchObject({ editionId: second?.id, total: 1 });
   });
 });
