@@ -1631,6 +1631,22 @@ html.no-grain body::before {
   color: #f3ebdd;
   cursor: pointer;
 }
+.desk-order[data-quiet] {
+  border: 1.5px solid rgba(18, 63, 61, 0.5);
+  background: transparent;
+  color: var(--cloth-teal);
+}
+.desk-sub {
+  font: 15px var(--font-sans);
+  color: rgba(241, 230, 208, 0.65);
+  vertical-align: middle;
+}
+@media (max-width: 640px) {
+  .desk-sub {
+    display: block;
+    margin-top: 6px;
+  }
+}
 .desk-order[aria-disabled="true"] {
   opacity: 0.6;
 }

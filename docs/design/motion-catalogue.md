@@ -182,6 +182,12 @@ Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod
 - It animates `translateY(0 → −52·(n−1))` over `900 + i·160` ms with `wheel`, staggered by 150 ms per KPI.
 - Commas are static 12px gaps.
 
+**⚠ Changed from the artifact (Command centre):**
+- **The figures are real** (labelled "demo figures" in the demo library). The wheels draw each number at rest first, so it reads before scripts run and under reduced motion; the roll replays it from the top. Each wheel also carries its number as text for screen readers.
+- **Order files a real purchase slip** (`POST /purchase-orders`, staff only) for the copies core suggests, then stamps `PURCHASE SLIP FILED`; the row then reads "on order". Rows where core suggests no extra copies say "queue is short" and offer a quieter "Order 1".
+- **A stack is capped at 14 books** with "+N" beyond, so a very long queue can't run off the panel. On phones the stacks give way to the numbers.
+- **Searched-not-found bars grow** with the queue-bar motion (800 ms `arrive`, 100 ms stagger), as in the artifact's `grow`.
+
 ## Room enter vocabulary (`playRoom`)
 Runs when a room's view first crosses 45% visibility. The delay `d` starts at 120 ms and accumulates as listed; the defaults are 600 ms, `arrive`, `fill: backwards`.
 | key | keyframes | timing | +d |

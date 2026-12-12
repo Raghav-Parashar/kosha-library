@@ -49,7 +49,7 @@ export function DeskView({ data }: { data: DeskData }) {
         className="m-0 text-[clamp(30px,4vw,40px)] text-[#f1e6d0]"
       >
         Command centre{" "}
-        <span className="font-sans text-[15px] text-[#f1e6d0]/65 align-middle">
+        <span className="desk-sub">
           {data.libraryName} · {shortDay(data.now, data.timezone)}
           {data.isDemo && " · demo figures"}
         </span>
@@ -219,6 +219,7 @@ function BuyRow({
         <span className="desk-buy-meta">
           {row.holds} {row.holds === 1 ? "hold" : "holds"} / {row.copies}{" "}
           {row.copies === 1 ? "copy" : "copies"}
+          {row.suggestedCopies === 0 && " · queue is short"}
         </span>
       </span>
       <span
@@ -250,6 +251,7 @@ function BuyRow({
           <button
             type="button"
             className="desk-order"
+            data-quiet={row.suggestedCopies === 0 || undefined}
             onClick={() => void order()}
             aria-disabled={working || undefined}
             aria-label={`Order ${copies} more ${copies === 1 ? "copy" : "copies"} of ${row.title}`}
