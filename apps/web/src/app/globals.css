@@ -1016,6 +1016,35 @@ html.no-grain body::before {
 .book-actions:empty {
   display: none;
 }
+.book-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+.book-standing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: 600 14px var(--font-sans);
+  color: var(--ink);
+}
+.book-standing > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--marigold);
+  flex: none;
+}
+.book-stamp {
+  font-size: 15px;
+}
+.book-alert {
+  flex-basis: 100%;
+  margin: 0;
+  font: 13.5px var(--font-sans);
+}
 @media (max-width: 759px) {
   .book-spread,
   .book-spread[data-variant="page"] {

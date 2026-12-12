@@ -1,10 +1,9 @@
-import type { ReactNode } from "react";
 import { AvailabilityLabel } from "@/components/books/AvailabilityLabel";
 import { statusOf } from "@/components/books/fromEdition";
 import { MOTION } from "@/design/motion";
 import { BookCover } from "./BookCover";
+import { BookLive } from "./BookLive";
 import { copyStatus } from "./format";
-import { HoldQueue } from "./HoldQueue";
 import type { BookData } from "./types";
 
 /** Subjects from discovery can run to dozens of headings; the page shows the first few. */
@@ -16,16 +15,15 @@ const MAX_SUBJECTS = 8;
  * and the actions, and scrolls. On phones it is one column and the whole page scrolls.
  *
  * `variant="page"` titles the spread with an h1; `"dialog"` with an h2 whose id (`titleId`) the
- * dialog uses as its label. `actions` is filled by the caller (Task 4).
+ * dialog uses as its label. The queue and your actions are live (`BookLive`): a hold you place
+ * adds your bar to the queue.
  */
 export function BookSpread({
   data,
-  actions,
   variant,
   titleId = "book-title",
 }: {
   data: BookData;
-  actions: ReactNode;
   variant: "page" | "dialog";
   titleId?: string;
 }) {
@@ -165,14 +163,7 @@ export function BookSpread({
             predicted wait ({isDemo ? "demo estimate" : "estimate"})
           </span>
         </h3>
-        <HoldQueue
-          queue={data.queue}
-          isDemo={isDemo}
-          youBar={null}
-          growDelay={growDelay}
-        />
-
-        <div className="book-actions">{actions}</div>
+        <BookLive data={data} isDemo={isDemo} growDelay={growDelay} />
       </section>
     </article>
   );

@@ -143,6 +143,7 @@ export async function loadBook(
     signedIn: actor !== null,
     you,
     timezone: lib.timezone,
+    now: now.toISOString(),
     pickupShelf: lib.pickupShelf,
   };
 }

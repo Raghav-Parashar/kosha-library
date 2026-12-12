@@ -58,9 +58,7 @@ async function BookContent({ params }: { params: Promise<{ id: string }> }) {
     at.services.discovery,
   );
   if (!data) notFound();
-  return (
-    <BookSpread variant="page" data={data} actions={<div data-actions />} />
-  );
+  return <BookSpread variant="page" data={data} />;
 }
 
 /** A signed-out visitor reads the same library; currentMember has already checked it is there. */

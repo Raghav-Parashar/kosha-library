@@ -58,5 +58,6 @@ export interface BookData {
   signedIn: boolean;
   you: BookYou | null; // null when signed out
   timezone: string;
+  now: string; // ISO instant the page was read, for due-date notes
   pickupShelf: string;
 }

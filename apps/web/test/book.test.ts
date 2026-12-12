@@ -124,3 +124,44 @@ describe("loadBook", () => {
     expect(s).not.toMatch(/memberId/);
   });
 });
+
+describe("placing a hold from the book page", () => {
+  it("returns a real place, and loadBook then shows it as yours (Aisha, Klara and the Sun)", async () => {
+    const aisha = await actor("aisha");
+    const workId = workIdFor("klara-and-the-sun");
+    const before = await loadBook(
+      h.db,
+      h.libraryId,
+      aisha,
+      workId,
+      demoNow(),
+      null,
+    );
+    expect(before?.you?.hold).toBeNull();
+    expect(before?.holdEditionId).toEqual(expect.any(String));
+
+    const { cookie } = await h.signIn("aisha");
+    const r = await h.call("POST", "/holds", {
+      cookie,
+      headers: { "idempotency-key": "book-page-test-klara" },
+      body: { editionId: before?.holdEditionId },
+    });
+    expect(r.status).toBe(201);
+    expect(r.json.position).toEqual(expect.any(Number));
+    expect(r.json.position).toBe((before?.queue.total ?? 0) + 1);
+
+    const after = await loadBook(
+      h.db,
+      h.libraryId,
+      aisha,
+      workId,
+      demoNow(),
+      null,
+    );
+    expect(after?.you?.hold?.position).toBe(r.json.position);
+    expect(after?.queue.positions.find((p) => p.you)?.position).toBe(
+      r.json.position,
+    );
+    expect(JSON.stringify(after?.queue)).not.toMatch(/memberId/);
+  });
+});
