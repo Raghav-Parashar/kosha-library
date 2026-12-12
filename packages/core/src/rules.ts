@@ -150,9 +150,9 @@ export interface WaitEstimate {
 }
 
 /**
- * Predicted wait for the hold at `position`. Copies serve the queue in turns: the holder is served in
- * round ⌈position / copies⌉, on the copy whose current loan ends soonest for that slot, after
- * (round − 1) further loans of median length. Null when nothing circulates.
+ * Predicted wait for the hold at `position`. The queue is first in, first out: whichever copy comes
+ * back first goes to the earliest person still waiting, who keeps it for a median loan. Simulated
+ * place by place, so a later place never waits less than an earlier one. Null when nothing circulates.
  */
 export function predictWait(input: WaitInput): WaitEstimate | null {
   const { position, copies, medianLoanDays } = input;
@@ -161,10 +161,16 @@ export function predictWait(input: WaitInput): WaitEstimate | null {
     .map((d) => Math.max(1, Math.ceil(d)))
     .sort((a, b) => a - b);
   while (remaining.length < copies) remaining.push(medianLoanDays);
-  const round = Math.ceil(position / copies);
-  const slot = (position - 1) % copies;
-  const days =
-    (remaining[slot] ?? medianLoanDays) + (round - 1) * medianLoanDays;
+  const free = remaining.slice(0, copies);
+  let days = 0;
+  for (let place = 1; place <= position; place++) {
+    let soonest = 0;
+    for (let c = 1; c < free.length; c++) {
+      if ((free[c] as number) < (free[soonest] as number)) soonest = c;
+    }
+    days = free[soonest] as number;
+    free[soonest] = days + medianLoanDays;
+  }
   return {
     kind: "estimate",
     days,
