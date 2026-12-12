@@ -4,6 +4,8 @@ export type Availability = "on-shelf" | "waitlist" | "not-held" | "overdue";
 /** What a spine, card or cover needs to draw one book. */
 export interface ShelfBook {
   id: string;
+  /** The work this copy belongs to; set, its spine links to the Book page. */
+  workId?: string;
   title: string;
   author: string;
   /** Bookcloth colour. */

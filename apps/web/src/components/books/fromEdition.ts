@@ -55,6 +55,7 @@ export function statusOf(
 export function shelfBookFrom(e: EditionLike): ShelfBook {
   return {
     id: e.id,
+    workId: e.workId,
     title: e.title,
     author: e.authorLine || "Unknown",
     cloth: clothFor(e.workId),
