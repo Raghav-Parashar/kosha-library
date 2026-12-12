@@ -1,0 +1,2 @@
+ALTER TABLE "purchase_request" ADD COLUMN "edition_id" uuid;--> statement-breakpoint
+ALTER TABLE "purchase_request" ADD CONSTRAINT "purchase_request_edition_id_edition_id_fk" FOREIGN KEY ("edition_id") REFERENCES "public"."edition"("id") ON DELETE set null ON UPDATE no action;
