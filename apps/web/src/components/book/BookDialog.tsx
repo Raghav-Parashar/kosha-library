@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -41,6 +42,12 @@ export function BookDialog({
       ? "pending"
       : "done",
   );
+
+  // Next keeps a closed dialog hidden in an <Activity>; reopening it reruns effects, not state.
+  // Arm the ghost again whenever it is shown straight after a click on a spine.
+  useLayoutEffect(() => {
+    if (freshOpener() && !prefersReducedMotion()) setGhost("pending");
+  }, []);
 
   // Focus in, scroll lock; on close, focus back to whatever opened the dialog.
   useEffect(() => {

@@ -120,6 +120,17 @@ Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod
 - The cover rests at `rotateY(−14deg)` and follows the cursor, up to ±4°.
 - Closing returns focus to the spine that opened the page. Esc closes.
 
+**⚠ Changed from the artifact (Book page):**
+- **The ghost always flies; View Transitions are not used.** Next 16's `<ViewTransition>` morph only pairs when the destination renders in the same commit as the navigation. The book is per-reader data that streams in behind Suspense, so no pair would form and Chrome would get no spine-to-cover motion at all. The dialog flies the artifact's `.cloth` ghost in every browser instead.
+- **The ghost measures the cover after the panel settles** (450 ms) and after the book has streamed in (it waits up to 2.5 s; otherwise the cover just appears). The artifact measured on the next frame while the panel was still rising, so its ghost landed 30 px low. It also measures the cover's own box, not its rotated outline.
+- **The cover tilt is built** (±4° with the cursor), as the spec asks; the artifact only showed the rest pose.
+- **The queue is anonymous**: places and waits only. The artifact's mock showed initials ("1st · R. M.").
+- **The queue data is real**, and the "you" bar carries your real predicted wait from the API, not a fixed "~14 days".
+- **Waits follow the queue order.** Core predicts each place by counting copies coming back (the first copy back goes to the next in line), so a later place never waits less than an earlier one.
+- **The ordinal suffix is right for every number** (1ST, 2ND, 3RD, 4TH, 11TH, 12TH, 13TH, 21ST, 101ST, 111TH).
+- **The copies table uses real accessions**, and a copy on loan shows only its due date.
+- **On phones the queue bar sits under the place and the wait**, and the dialog is a full-height sheet.
+
 ## Date stamp
 - Keyframes: `{scale 1.6, opacity 0} → {scale .94, opacity .9 @60%} → {scale 1}`, 480 ms ease-out. Rotation is kept: −6° by default, −3° on pockets, ±2° on repeat stamps.
 - Under reduced motion it appears in its final state.
