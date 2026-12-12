@@ -7,6 +7,7 @@ export { type Db, inTransaction, loadLibrary } from "./context";
 export * from "./dates";
 export * from "./errors";
 export * from "./fines";
+export * from "./history";
 export * from "./holds";
 export * from "./loans";
 export * from "./pagination";
