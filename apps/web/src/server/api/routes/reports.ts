@@ -1,9 +1,17 @@
 // Staff reports for the command centre.
 import { createRoute, z } from "@hono/zod-openapi";
-import { buyNext, kpis, notFoundSearches } from "@kosha/core";
+import { buyNext, kpis, notFoundSearches, orderCopies } from "@kosha/core";
 import type { App } from "../context";
-import { requireActor, toJson } from "../guards";
-import { BuyNext, Kpis, NotFoundSearches, problemResponses } from "../schemas";
+import { guardWrite, idempotent, requireActor, toJson } from "../guards";
+import {
+  BuyNext,
+  IdempotencyHeader,
+  Kpis,
+  NotFoundSearches,
+  PurchaseOrder,
+  problemResponses,
+  Uuid,
+} from "../schemas";
 
 const security = [{ session: [] }];
 
@@ -90,6 +98,55 @@ export function registerReports(app: App) {
         now: c.get("deps").now(),
       });
       return c.json({ items } as never, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/purchase-orders",
+      tags: ["Reports"],
+      summary:
+        "Staff: order more copies of an edition (Order on a buy-next row files a purchase slip)",
+      security,
+      request: {
+        headers: IdempotencyHeader,
+        body: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: z.object({
+                editionId: Uuid,
+                copies: z.number().int().min(1).max(50),
+              }),
+            },
+          },
+        },
+      },
+      responses: {
+        201: {
+          description: "Purchase slip filed",
+          content: { "application/json": { schema: PurchaseOrder } },
+        },
+        ...problemResponses(400, 401, 403, 404, 409, 422, 429),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      const input = c.req.valid("json");
+      await guardWrite(c, actor);
+      return idempotent(
+        c,
+        actor,
+        { required: false, body: input },
+        async () => {
+          const o = await orderCopies(c.get("deps").db, actor, {
+            ...input,
+            now: c.get("deps").now(),
+          });
+          return { status: 201, body: toJson(o) };
+        },
+      );
     },
   );
 }

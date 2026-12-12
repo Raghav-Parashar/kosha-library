@@ -1,0 +1,52 @@
+import Link from "next/link";
+import { KoshaLockup } from "@/components/brand/KoshaMark";
+import { HEADER_H } from "./MemberHeader";
+import { SignOutButton } from "./SignOutButton";
+
+/**
+ * Librarian chrome: the staff rooms behind the desk. Only rooms that exist are linked; the rest
+ * of the desk (catalogue, members, holds, fines, reports, settings) joins as it is built.
+ */
+export function StaffHeader({ current }: { current: "desk" }) {
+  const link =
+    "inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]";
+  return (
+    <header
+      className="sticky top-0 z-50 border-line border-b bg-vellum/90 backdrop-blur-md"
+      style={{ height: HEADER_H }}
+    >
+      <div className="mx-auto flex h-full max-w-[1320px] items-center gap-2 px-[max(5vw,16px)] sm:gap-5">
+        <Link
+          href="/"
+          className="text-ink no-underline"
+          aria-label="Kosha Library, back to the cover"
+        >
+          <KoshaLockup
+            markSize={34}
+            sub="Central Library"
+            subClassName="max-sm:hidden"
+            wordClassName="max-sm:sr-only"
+          />
+        </Link>
+        <nav
+          aria-label="Desk rooms"
+          className="flex gap-0 text-[15px] sm:gap-1"
+        >
+          <Link
+            href="/desk"
+            aria-current={current === "desk" ? "page" : undefined}
+            className={link}
+          >
+            Desk
+          </Link>
+          <Link href="/ask" className={link}>
+            Ask Kosha
+          </Link>
+        </nav>
+        <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <SignOutButton />
+        </div>
+      </div>
+    </header>
+  );
+}

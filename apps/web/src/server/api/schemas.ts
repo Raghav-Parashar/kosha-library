@@ -243,6 +243,20 @@ export const Kpis = z
   })
   .openapi("Kpis");
 
+export const PurchaseOrder = z
+  .object({
+    id: Uuid,
+    editionId: Uuid,
+    title: z.string(),
+    author: z.string().nullable(),
+    isbn13: z.string().nullable(),
+    copies: z.number().int(),
+    note: z.string(),
+    status: z.literal("ordered"),
+    createdAt: DateTime,
+  })
+  .openapi("PurchaseOrder");
+
 export const BuyNext = z
   .object({
     items: z.array(
