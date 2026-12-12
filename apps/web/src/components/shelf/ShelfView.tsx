@@ -127,12 +127,15 @@ export function ShelfView({ data }: { data: ShelfData }) {
 
   const ready = holds.filter((h) => h.status === "ready");
   const waiting = holds.filter((h) => h.status === "waiting");
-  const overdue = Object.values(slips).filter(
-    (s) => dueNote(today, s.dueDate).tone === "overdue" && !s.renewed,
-  ).length;
+  const notes = Object.values(slips)
+    .filter((s) => !s.renewed)
+    .map((s) => dueNote(today, s.dueDate).text);
+  const overdue = notes.filter((t) => t.startsWith("overdue")).length;
+  const dueSoon = notes.filter((t) => t === "today" || t === "tomorrow").length;
   const summary = [
     data.loans.length ? `${data.loans.length} on loan` : "Nothing on loan",
-    overdue ? `${overdue} due now or overdue` : null,
+    overdue ? `${overdue} overdue` : null,
+    dueSoon ? `${dueSoon} due by tomorrow` : null,
     ready.length ? `${ready.length} ready to collect` : null,
     waiting.length ? `${waiting.length} waiting` : null,
   ]

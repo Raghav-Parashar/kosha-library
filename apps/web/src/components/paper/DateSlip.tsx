@@ -66,8 +66,10 @@ export function DateSlip({
         data-first
         className="flex justify-between font-semibold text-[11px] text-[#5c554b] tracking-[.06em]"
       >
-        <span>{heading}</span>
-        {meta && <span>{meta}</span>}
+        <span className="min-w-0 truncate" title={heading}>
+          {heading}
+        </span>
+        {meta && <span className="flex-none pl-2">{meta}</span>}
       </div>
       {entries.map((e) => (
         <div key={e.key} className="flex items-baseline gap-2">

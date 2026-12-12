@@ -165,6 +165,13 @@ Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod
 - Renew: stamps land on the next ruled line, 350 ms apart (`scale 1.7 → .94 → 1`, rotate −3°); the due label turns on-shelf green.
 - Kraft pocket: `linear-gradient(#d4b588, #c09a66)`, radius `4px 4px 10px 10px`, `inset 0 14px 0 rgba(0,0,0,.06)`.
 
+**⚠ Changed from the artifact (My shelf):**
+- **Each pocket has its own Renew**, as well as Renew all (350 ms apart). The artifact only had Renew all.
+- **Waiting holds are reserve slips** that show your place and the wait on ruled lines, with a two-step **Cancel hold** ("Cancel this hold?" · Yes, cancel / Keep it, with focus on Keep it). A cancelled pocket folds away with the catalogue's "Not now" motion (`scaleY(0)`, opacity 0, 350 ms ease-in).
+- **The ready hold is a teal pocket** with its cover and the marigold ribbon (from the artifact's `initPockets`), and it rides on top of the holds.
+- **The reading log is a ruled page at a 30 px pitch**, newest first, and is shown only while the member keeps history. The artifact's mock had only a "history shown because Aisha opted in" note.
+- **A long title on a slip heading is truncated** (with its full text in `title`), so the stamp stays on its line.
+
 ## Ribbon drop (ready hold)
 - Height 0 → 70px over 1.1s with `stamp`, origin at the top, with a swallowtail end.
 - **⚠ spec wins**: it swings once (rotate 0 → 3° → 0, 3s ease-in-out, a single iteration) and settles. The artifact loops this forever; the spec says it settles.

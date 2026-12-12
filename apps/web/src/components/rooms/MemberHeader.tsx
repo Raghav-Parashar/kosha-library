@@ -30,6 +30,7 @@ export function MemberHeader({
             markSize={34}
             sub="Central Library"
             subClassName="max-sm:hidden"
+            wordClassName="max-sm:sr-only"
           />
         </Link>
         <nav aria-label="Rooms" className="flex gap-0 text-[15px] sm:gap-1">

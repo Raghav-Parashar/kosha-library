@@ -1332,18 +1332,17 @@ html.no-grain body::before {
   color: var(--marigold);
 }
 .pocket-due {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   margin-top: 10px;
-  font: 600 13px var(--font-sans);
+  font: 600 13px / 1.35 var(--font-sans);
 }
 .pocket-due > i {
+  display: inline-block;
   width: 7px;
   height: 7px;
+  margin-right: 6px;
   border-radius: 50%;
   background: currentColor;
-  flex: none;
+  vertical-align: 1px;
 }
 .pocket-due[data-tone="overdue"] {
   color: var(--cloth-madder);
@@ -1454,20 +1453,22 @@ html.no-grain body::before {
   grid-template-columns: 64px minmax(0, 1fr) auto;
   gap: 14px;
   align-items: baseline;
+  height: 30px;
+  line-height: 30px;
   white-space: nowrap;
 }
 .reading-log-date {
-  font: 12px var(--font-mono);
+  font: 12px / 30px var(--font-mono);
   color: #5c4a33;
 }
 .reading-log-title {
   overflow: hidden;
   text-overflow: ellipsis;
-  font: 400 17px var(--font-display);
+  font: 400 17px / 30px var(--font-display);
   color: inherit;
 }
 .reading-log-author {
-  font: 13px var(--font-sans);
+  font: 13px / 30px var(--font-sans);
   color: #5c4a33;
 }
 @media (max-width: 759px) {
