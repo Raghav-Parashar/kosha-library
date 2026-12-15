@@ -150,21 +150,40 @@ export interface WaitEstimate {
 }
 
 /**
- * Predicted wait for the hold at `position`. Copies serve the queue in turns: the holder is served in
- * round ⌈position / copies⌉, on the copy whose current loan ends soonest for that slot, after
- * (round − 1) further loans of median length. Null when nothing circulates.
+ * Predicted wait for the hold at `position`. The queue is first in, first out: whichever copy comes
+ * back first goes to the earliest person still waiting, who keeps it for a median loan, so a later
+ * place never waits less than an earlier one. Null when nothing circulates.
  */
 export function predictWait(input: WaitInput): WaitEstimate | null {
   const { position, copies, medianLoanDays } = input;
   if (copies <= 0 || position <= 0) return null;
-  const remaining = [...input.daysLeftOnLoans]
+  // Copy i comes back at free[i], free[i] + m, free[i] + 2m, … and each return serves the next
+  // place in line. Copies not on loan are counted as free after one median loan (`spare`), without
+  // an array entry each. Place `position` is served at the earliest day by which `position` returns
+  // have happened: found by binary search, so a long queue costs no more than a short one.
+  const m = Math.max(1, Math.round(medianLoanDays));
+  const free = input.daysLeftOnLoans
     .map((d) => Math.max(1, Math.ceil(d)))
-    .sort((a, b) => a - b);
-  while (remaining.length < copies) remaining.push(medianLoanDays);
-  const round = Math.ceil(position / copies);
-  const slot = (position - 1) % copies;
-  const days =
-    (remaining[slot] ?? medianLoanDays) + (round - 1) * medianLoanDays;
+    .sort((a, b) => a - b)
+    .slice(0, copies);
+  const spare = copies - free.length;
+  const spareAt = m;
+  const returnsFrom = (t: number, f: number) =>
+    t < f ? 0 : Math.floor((t - f) / m) + 1;
+  const returnsBy = (t: number) =>
+    free.reduce((n, f) => n + returnsFrom(t, f), 0) +
+    spare * returnsFrom(t, spareAt);
+  let lo = free.reduce(
+    (a, b) => Math.min(a, b),
+    spare > 0 ? spareAt : Number.POSITIVE_INFINITY,
+  );
+  let hi = lo + (position - 1) * m;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (returnsBy(mid) >= position) hi = mid;
+    else lo = mid + 1;
+  }
+  const days = lo;
   return {
     kind: "estimate",
     days,

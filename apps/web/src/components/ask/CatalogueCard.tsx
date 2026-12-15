@@ -1,4 +1,6 @@
 import type { BookCard } from "@kosha/ai";
+import Link from "next/link";
+import { bookHref, rememberOpener } from "@/components/book/href";
 import { AvailabilityLabel } from "@/components/books/AvailabilityLabel";
 import { clothFor, statusOf } from "@/components/books/fromEdition";
 
@@ -23,7 +25,10 @@ function MiniCover({ card }: { card: BookCard }) {
   );
 }
 
-/** A catalogue card (DESIGN.md §4, enquiry desk): call number, true availability, status in words. */
+/**
+ * A catalogue card (DESIGN.md §4, enquiry desk): call number, true availability, status in words.
+ * The card opens the book; "Ask about this book" is a small button beside it, not inside the link.
+ */
 export function CatalogueCard({
   card,
   onAsk,
@@ -33,32 +38,42 @@ export function CatalogueCard({
 }) {
   const status = statusOf(card.availability);
   return (
-    <button
-      type="button"
-      className="catalogue-card"
-      onClick={() => onAsk(card)}
-      aria-label={`${card.title} by ${card.authorLine}${card.callNumber ? `, ${card.callNumber}` : ""}. ${status.statusText}. Ask about this book.`}
-    >
-      <MiniCover card={card} />
-      <span className="block">
-        <span className="block font-display text-[20px] text-ink leading-[1.2]">
-          {card.title}
+    <div className="catalogue-card">
+      <Link
+        href={bookHref(card.workId)}
+        className="catalogue-card-link"
+        onClick={(e) => rememberOpener(e.currentTarget)}
+        aria-label={`${card.title} by ${card.authorLine}${card.callNumber ? `, ${card.callNumber}` : ""}. ${status.statusText}. Open the book.`}
+      >
+        <MiniCover card={card} />
+        <span className="block min-w-0">
+          <span className="block font-display text-[20px] text-ink leading-[1.2]">
+            {card.title}
+          </span>
+          <span className="block text-[13px] text-ink-2">
+            {card.authorLine}
+            {card.callNumber && (
+              <>
+                {" · "}
+                <span className="font-mono">{card.callNumber}</span>
+              </>
+            )}
+          </span>
+          <span className="mt-1 block">
+            <AvailabilityLabel availability={status.availability}>
+              {status.statusText}
+            </AvailabilityLabel>
+          </span>
         </span>
-        <span className="block text-[13px] text-ink-2">
-          {card.authorLine}
-          {card.callNumber && (
-            <>
-              {" · "}
-              <span className="font-mono">{card.callNumber}</span>
-            </>
-          )}
-        </span>
-        <span className="mt-1 block">
-          <AvailabilityLabel availability={status.availability}>
-            {status.statusText}
-          </AvailabilityLabel>
-        </span>
-      </span>
-    </button>
+      </Link>
+      <button
+        type="button"
+        className="catalogue-card-ask"
+        onClick={() => onAsk(card)}
+        aria-label={`Ask about this book: ${card.title}`}
+      >
+        Ask about this book
+      </button>
+    </div>
   );
 }

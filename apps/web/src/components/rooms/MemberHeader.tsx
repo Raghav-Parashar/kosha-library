@@ -4,12 +4,15 @@ import { SignOutButton } from "./SignOutButton";
 
 export const HEADER_H = 57;
 
-/** Member chrome: the same header in every member room; the room below changes. */
+/**
+ * Member chrome: the same header in every member room; the room below changes. A room with no
+ * link of its own here (the book page) marks none as current.
+ */
 export function MemberHeader({
   current,
   memberName,
 }: {
-  current: "home" | "ask";
+  current: "home" | "shelf" | "ask" | "book";
   memberName?: string;
 }) {
   return (
@@ -27,6 +30,7 @@ export function MemberHeader({
             markSize={34}
             sub="Central Library"
             subClassName="max-sm:hidden"
+            wordClassName="max-sm:sr-only"
           />
         </Link>
         <nav aria-label="Rooms" className="flex gap-0 text-[15px] sm:gap-1">
@@ -36,6 +40,13 @@ export function MemberHeader({
             className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
           >
             Home
+          </Link>
+          <Link
+            href="/shelf"
+            aria-current={current === "shelf" ? "page" : undefined}
+            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
+          >
+            My shelf
           </Link>
           <Link
             href="/ask"

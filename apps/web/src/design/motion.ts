@@ -100,6 +100,14 @@ export const MOTION = {
     coverTiltMax: 4,
   },
 
+  /** The book page (spec §4, §6). Bars and the "you" row from the artifact; sizes from MK.book / .bp. */
+  book: {
+    bars: { duration: 800, stagger: 100, ease: EASE.arrive },
+    youBar: { y: 10, duration: 400 },
+    spread: { width: 980, maxVw: 94, maxVh: 90 },
+    cover: { w: 200, h: 300, phoneW: 140, phoneH: 210 },
+  },
+
   stamp: {
     keyframes: [
       { scale: 1.6, opacity: 0 },
@@ -290,6 +298,23 @@ export function motionCssVars(): Record<string, string> {
     "--ribbon-swing-ms": `${MOTION.ribbonDrop.swing.duration}ms`,
     "--skylight-drift": `${MOTION.skylight.drift}px`,
     "--skylight-ms": `${MOTION.skylight.duration}ms`,
+    "--book-spread-w": `${MOTION.book.spread.width}px`,
+    "--book-spread-maxvw": `${MOTION.book.spread.maxVw}vw`,
+    "--book-spread-maxvh": `${MOTION.book.spread.maxVh}vh`,
+    "--book-cover-w": `${MOTION.book.cover.w}px`,
+    "--book-cover-h": `${MOTION.book.cover.h}px`,
+    "--book-cover-phone-w": `${MOTION.book.cover.phoneW}px`,
+    "--book-cover-phone-h": `${MOTION.book.cover.phoneH}px`,
+    "--book-cover-rest": `${MOTION.spineToCover.toRotateY}deg`,
+    "--book-bars-ms": `${MOTION.book.bars.duration}ms`,
+    "--book-bars-stagger": `${MOTION.book.bars.stagger}ms`,
+    "--book-you-y": `${MOTION.book.youBar.y}px`,
+    "--book-you-ms": `${MOTION.book.youBar.duration}ms`,
+    "--book-overlay-alpha": `${MOTION.spineToCover.overlay.alpha}`,
+    "--book-overlay-ms": `${MOTION.spineToCover.overlay.duration}ms`,
+    "--book-panel-y": `${MOTION.spineToCover.panel.y}px`,
+    "--book-panel-fade-ms": `${MOTION.spineToCover.panel.opacityMs}ms`,
+    "--book-panel-ms": `${MOTION.spineToCover.panel.transformMs}ms`,
     "--pocket-lift": `${MOTION.pocket.hoverLift.y}px`,
     "--pocket-lift-ms": `${MOTION.pocket.hoverLift.duration}ms`,
   };

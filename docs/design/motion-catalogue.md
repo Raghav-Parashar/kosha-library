@@ -120,6 +120,17 @@ Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod
 - The cover rests at `rotateY(−14deg)` and follows the cursor, up to ±4°.
 - Closing returns focus to the spine that opened the page. Esc closes.
 
+**⚠ Changed from the artifact (Book page):**
+- **The ghost always flies; View Transitions are not used.** Next 16's `<ViewTransition>` morph only pairs when the destination renders in the same commit as the navigation. The book is per-reader data that streams in behind Suspense, so no pair would form and Chrome would get no spine-to-cover motion at all. The dialog flies the artifact's `.cloth` ghost in every browser instead.
+- **The ghost measures the cover after the panel settles** (450 ms) and after the book has streamed in (it waits up to 2.5 s; otherwise the cover just appears). The artifact measured on the next frame while the panel was still rising, so its ghost landed 30 px low. It also measures the cover's own box, not its rotated outline.
+- **The cover tilt is built** (±4° with the cursor), as the spec asks; the artifact only showed the rest pose.
+- **The queue is anonymous**: places and waits only. The artifact's mock showed initials ("1st · R. M.").
+- **The queue data is real**, and the "you" bar carries your real predicted wait from the API, not a fixed "~14 days".
+- **Waits follow the queue order.** Core predicts each place by counting copies coming back (the first copy back goes to the next in line), so a later place never waits less than an earlier one.
+- **The ordinal suffix is right for every number** (1ST, 2ND, 3RD, 4TH, 11TH, 12TH, 13TH, 21ST, 101ST, 111TH).
+- **The copies table uses real accessions**, and a copy on loan shows only its due date.
+- **On phones the queue bar sits under the place and the wait**, and the dialog is a full-height sheet.
+
 ## Date stamp
 - Keyframes: `{scale 1.6, opacity 0} → {scale .94, opacity .9 @60%} → {scale 1}`, 480 ms ease-out. Rotation is kept: −6° by default, −3° on pockets, ±2° on repeat stamps.
 - Under reduced motion it appears in its final state.
@@ -154,6 +165,13 @@ Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod
 - Renew: stamps land on the next ruled line, 350 ms apart (`scale 1.7 → .94 → 1`, rotate −3°); the due label turns on-shelf green.
 - Kraft pocket: `linear-gradient(#d4b588, #c09a66)`, radius `4px 4px 10px 10px`, `inset 0 14px 0 rgba(0,0,0,.06)`.
 
+**⚠ Changed from the artifact (My shelf):**
+- **Each pocket has its own Renew**, as well as Renew all (350 ms apart). The artifact only had Renew all.
+- **Waiting holds are reserve slips** that show your place and the wait on ruled lines, with a two-step **Cancel hold** ("Cancel this hold?" · Yes, cancel / Keep it, with focus on Keep it). A cancelled pocket folds away with the catalogue's "Not now" motion (`scaleY(0)`, opacity 0, 350 ms ease-in).
+- **The ready hold is a teal pocket** with its cover and the marigold ribbon (from the artifact's `initPockets`), and it rides on top of the holds.
+- **The reading log is a ruled page at a 30 px pitch**, newest first, and is shown only while the member keeps history. The artifact's mock had only a "history shown because Aisha opted in" note.
+- **A long title on a slip heading is truncated** (with its full text in `title`), so the stamp stays on its line.
+
 ## Ribbon drop (ready hold)
 - Height 0 → 70px over 1.1s with `stamp`, origin at the top, with a swallowtail end.
 - **⚠ spec wins**: it swings once (rotate 0 → 3° → 0, 3s ease-in-out, a single iteration) and settles. The artifact loops this forever; the spec says it settles.
@@ -163,6 +181,12 @@ Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod
 - The drum's sequence is 8 values starting at (digit + 3) mod 10, ending on the target digit.
 - It animates `translateY(0 → −52·(n−1))` over `900 + i·160` ms with `wheel`, staggered by 150 ms per KPI.
 - Commas are static 12px gaps.
+
+**⚠ Changed from the artifact (Command centre):**
+- **The figures are real** (labelled "demo figures" in the demo library). The wheels draw each number at rest first, so it reads before scripts run and under reduced motion; the roll replays it from the top. Each wheel also carries its number as text for screen readers.
+- **Order files a real purchase slip** (`POST /purchase-orders`, staff only) for the copies core suggests, then stamps `PURCHASE SLIP FILED`; the row then reads "on order". Rows where core suggests no extra copies say "queue is short" and offer a quieter "Order 1".
+- **A stack is capped at 14 books** with "+N" beyond, so a very long queue can't run off the panel. On phones the stacks give way to the numbers.
+- **Searched-not-found bars grow** with the queue-bar motion (800 ms `arrive`, 100 ms stagger), as in the artifact's `grow`.
 
 ## Room enter vocabulary (`playRoom`)
 Runs when a room's view first crosses 45% visibility. The delay `d` starts at 120 ms and accumulates as listed; the defaults are 600 ms, `arrive`, `fill: backwards`.

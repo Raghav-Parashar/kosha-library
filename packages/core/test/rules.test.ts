@@ -191,6 +191,92 @@ describe("predictWait", () => {
     expect(w?.highDays).toBeGreaterThanOrEqual(days);
   });
 
+  it("follows the queue order: 2 copies due in 1 and 22 days, median 14", () => {
+    const days = [1, 2, 3, 4, 5].map(
+      (position) =>
+        predictWait({
+          position,
+          copies: 2,
+          daysLeftOnLoans: [1, 22],
+          medianLoanDays: 14,
+        })?.days,
+    );
+    expect(days).toEqual([1, 15, 22, 29, 36]);
+  });
+
+  it("never gives a later place a shorter wait than an earlier one", () => {
+    let seed = 20261211;
+    const rand = (n: number) => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return Math.floor((seed / 4294967296) * n);
+    };
+    for (let i = 0; i < 300; i++) {
+      const copies = 1 + rand(5);
+      const loans = rand(copies + 1);
+      const left = Array.from({ length: loans }, () => rand(60) - 5);
+      const median = 1 + rand(30);
+      let prev = 0;
+      for (let position = 1; position <= 25; position++) {
+        const w = predictWait({
+          position,
+          copies,
+          daysLeftOnLoans: left,
+          medianLoanDays: median,
+        });
+        expect(w?.days).toBeGreaterThanOrEqual(prev);
+        prev = w?.days ?? prev;
+      }
+    }
+  });
+
+  it("matches a place-by-place simulation, and a long queue stays cheap", () => {
+    const simulate = (
+      position: number,
+      left: number[],
+      copies: number,
+      m: number,
+    ) => {
+      const free = left
+        .map((d) => Math.max(1, Math.ceil(d)))
+        .sort((a, b) => a - b);
+      while (free.length < copies) free.push(m);
+      free.length = copies;
+      let days = 0;
+      for (let p = 1; p <= position; p++) {
+        const i = free.indexOf(Math.min(...free));
+        days = free[i] as number;
+        free[i] = days + m;
+      }
+      return days;
+    };
+    for (const [copies, left, m] of [
+      [1, [3], 14],
+      [3, [1, 1, 40], 7],
+      [4, [-2, 9], 21],
+      [2, [], 10],
+    ] as const) {
+      for (let position = 1; position <= 30; position++) {
+        expect(
+          predictWait({
+            position,
+            copies,
+            daysLeftOnLoans: [...left],
+            medianLoanDays: m,
+          })?.days,
+        ).toBe(simulate(position, [...left], copies, m));
+      }
+    }
+    const t = performance.now();
+    const far = predictWait({
+      position: 5_000_000,
+      copies: 50,
+      daysLeftOnLoans: [1, 400],
+      medianLoanDays: 1,
+    });
+    expect(performance.now() - t).toBeLessThan(50);
+    expect(far?.days).toBeGreaterThan(0);
+  });
+
   it("has no estimate when nothing circulates", () => {
     expect(
       predictWait({

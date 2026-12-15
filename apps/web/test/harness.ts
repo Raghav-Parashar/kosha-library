@@ -1,9 +1,11 @@
 // The real API (Hono + Better Auth) over PGlite with the demo seed.
 import { randomBytes } from "node:crypto";
 import { CircuitBreaker } from "@kosha/ai";
-import { type Db, startOfLocalDay } from "@kosha/core";
+import { type Actor, type Db, startOfLocalDay } from "@kosha/core";
 import { DEMO_ANCHOR, DEMO_TIMEZONE, seedDemo } from "@kosha/core/demo";
+import { member } from "@kosha/db";
 import { createTestCirculationDb } from "@kosha/db/testing";
+import { eq } from "drizzle-orm";
 import { createApi } from "@/server/api/app";
 import type { ApiDeps } from "@/server/api/context";
 import { clearLibraryCache } from "@/server/api/guards";
@@ -88,5 +90,38 @@ export async function apiHarness(overrides: Partial<ApiDeps> = {}) {
     return { cookie, setCookie: r.res.headers.getSetCookie(), body: r.json };
   }
 
-  return { app, db, seed, call, signIn, close: t.close };
+  const libraryId = seed.libraryId;
+
+  /** The seeded persona as an Actor, the way a session would build it. */
+  async function actorFor(persona: "aisha" | "ravi"): Promise<Actor> {
+    const [m] = await db
+      .select()
+      .from(member)
+      .where(eq(member.id, seed.personas[persona].memberId));
+    if (!m) throw new Error(`no member for persona ${persona}`);
+    return {
+      userId: seed.personas[persona].userId,
+      memberId: m.id,
+      libraryId: m.libraryId,
+      role: m.role,
+      persona,
+    };
+  }
+
+  async function allMemberIds(): Promise<string[]> {
+    const rows = await db.select({ id: member.id }).from(member);
+    return rows.map((r) => r.id);
+  }
+
+  return {
+    app,
+    db,
+    seed,
+    libraryId,
+    actorFor,
+    allMemberIds,
+    call,
+    signIn,
+    close: t.close,
+  };
 }

@@ -154,6 +154,7 @@ export function KoshaLockup({
   markSize = 40,
   sub = "Library",
   subClassName,
+  wordClassName,
   className,
 }: {
   variant?: MarkVariant;
@@ -162,6 +163,8 @@ export function KoshaLockup({
   sub?: string;
   /** Extra classes for the sub-line, e.g. "max-sm:hidden" to drop it on phones. */
   subClassName?: string;
+  /** Extra classes for the word "Kosha", e.g. "max-sm:sr-only" where only the mark fits. */
+  wordClassName?: string;
   className?: string;
 }) {
   const giltText = variant === "gilt" ? "gilt" : "";
@@ -174,7 +177,7 @@ export function KoshaLockup({
       <KoshaMark variant={variant} build={build} size="var(--mark)" />
       <span className="leading-none">
         <span
-          className={`block font-display text-[calc(var(--mark)*0.9)] ${giltText}`}
+          className={`block font-display text-[calc(var(--mark)*0.9)] ${giltText} ${wordClassName ?? ""}`}
         >
           Kosha
         </span>

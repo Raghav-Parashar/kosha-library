@@ -6,6 +6,15 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "web", "dev"],
       "port": 3000
+    },
+    {
+      "name": "web-prod",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd apps/web && export BETTER_AUTH_URL=http://localhost:3002 BETTER_AUTH_SECRET=$(openssl rand -hex 32) KOSHA_DEMO_MODE=true && pnpm exec next build && exec pnpm exec next start -p 3002"
+      ],
+      "port": 3002
     }
   ]
 }

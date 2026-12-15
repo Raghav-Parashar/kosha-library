@@ -301,6 +301,10 @@ export const purchaseRequest = pgTable("purchase_request", {
   memberId: uuid("member_id").references(() => member.id, {
     onDelete: "set null",
   }),
+  /** Set when staff order more copies of an edition the library already holds (buy next). */
+  editionId: uuid("edition_id").references(() => edition.id, {
+    onDelete: "set null",
+  }),
   title: text("title").notNull(),
   author: text("author"),
   isbn13: text("isbn13"),

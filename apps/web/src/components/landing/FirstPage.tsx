@@ -45,7 +45,7 @@ export function FirstPage({
   ribbon: boolean;
 }) {
   const hello = useGreeting();
-  if (persona === "ravi") return <RaviPage hello={hello} />;
+  if (persona === "ravi") return <RaviPage hello={hello} signedIn={signedIn} />;
   return (
     <div className={s.first}>
       <h4 className={s.greeting}>{hello}, Aisha</h4>
@@ -114,7 +114,7 @@ export function FirstPage({
   );
 }
 
-function RaviPage({ hello }: { hello: string }) {
+function RaviPage({ hello, signedIn }: { hello: string; signedIn: boolean }) {
   return (
     <div className={s.first}>
       <h4 className={s.greeting}>{hello}, Ravi</h4>
@@ -159,6 +159,11 @@ function RaviPage({ hello }: { hello: string }) {
           </div>
         ))}
       </div>
+      {signedIn && (
+        <Link href="/desk" className={s.enter}>
+          Open the desk
+        </Link>
+      )}
       <span className={s.demoMark}>demo desk</span>
     </div>
   );

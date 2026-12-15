@@ -1,15 +1,18 @@
 // Domain rules: loans, holds, fines, policies, calendar. Framework-free; every caller passes an Actor
 // built from the server session. See docs/superpowers/specs/2026-12-09-kosha-library-design.md §5.
 export * from "./actor";
+export * from "./book";
 export * from "./catalog";
 export { type Db, inTransaction, loadLibrary } from "./context";
 export * from "./dates";
 export * from "./errors";
 export * from "./fines";
+export * from "./history";
 export * from "./holds";
 export * from "./loans";
 export * from "./pagination";
 export * from "./proposals";
+export * from "./purchases";
 export * from "./recommendations";
 export * from "./reports";
 export * from "./rules";

@@ -22,6 +22,8 @@ export interface DateSlipProps {
   /** Right side of the header, e.g. an accession number. */
   meta?: string;
   entries: SlipEntry[];
+  /** Plain lines of text after the stamps (a reserve slip's place and wait), one per rule. */
+  rows?: ReactNode[];
   /** Ruled lines to show in total (blank lines fill the rest). */
   lines?: number;
   /** Line pitch in px; every line of text sits on a rule. */
@@ -38,6 +40,7 @@ export function DateSlip({
   heading,
   meta,
   entries,
+  rows = [],
   lines = 6,
   pitch = 24,
   className,
@@ -45,7 +48,7 @@ export function DateSlip({
 }: DateSlipProps) {
   const ref = useRef<HTMLDivElement>(null);
   useRuledAlign(ref);
-  const blanks = Math.max(0, lines - 1 - entries.length);
+  const blanks = Math.max(0, lines - 1 - entries.length - rows.length);
   return (
     <div
       ref={ref}
@@ -63,8 +66,10 @@ export function DateSlip({
         data-first
         className="flex justify-between font-semibold text-[11px] text-[#5c554b] tracking-[.06em]"
       >
-        <span>{heading}</span>
-        {meta && <span>{meta}</span>}
+        <span className="min-w-0 truncate" title={heading}>
+          {heading}
+        </span>
+        {meta && <span className="flex-none pl-2">{meta}</span>}
       </div>
       {entries.map((e) => (
         <div key={e.key} className="flex items-baseline gap-2">
@@ -80,6 +85,12 @@ export function DateSlip({
           {e.note && (
             <span className="text-[12px] text-[#5c554b]">{e.note}</span>
           )}
+        </div>
+      ))}
+      {rows.map((row, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: rows are fixed lines of one slip
+        <div key={i} className="text-[12.5px]">
+          {row}
         </div>
       ))}
       {Array.from({ length: blanks }, (_, i) => (

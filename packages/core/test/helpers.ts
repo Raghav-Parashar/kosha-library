@@ -65,6 +65,7 @@ export async function seededDb() {
     summary,
     aisha,
     ravi,
+    actorFor,
     otherMember,
     editionId,
     copiesOf,

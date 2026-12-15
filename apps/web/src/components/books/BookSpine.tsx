@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { type CSSProperties, forwardRef } from "react";
+import { bookHref, rememberOpener } from "@/components/book/href";
 import { MOTION } from "@/design/motion";
 import { luma } from "@/design/rooms";
 import { AVAILABILITY_COLOR } from "./AvailabilityLabel";
@@ -45,7 +47,8 @@ export interface BookSpineProps {
  * A book as an object (DESIGN.md §6): bookcloth spine, gilt bands, vertical
  * title, a call-number label with a status dot. Hover or focus pulls it forward
  * (MOTION.spine.tilt). Its full title and status are in its accessible name;
- * Shelf shows them in words on a tag above the row.
+ * Shelf shows them in words on a tag above the row. With a `workId` and no `onOpen`, the spine
+ * is a link to the Book page.
  */
 export const BookSpine = forwardRef<HTMLButtonElement, BookSpineProps>(
   function BookSpine({ book, onOpen, height }, ref) {
@@ -80,6 +83,19 @@ export const BookSpine = forwardRef<HTMLButtonElement, BookSpineProps>(
         </span>
       </span>
     );
+    // A spine of a known work opens its Book page (a dialog over this room).
+    if (!onOpen && book.workId)
+      return (
+        <Link
+          href={bookHref(book.workId)}
+          className="spine"
+          style={size}
+          aria-label={label}
+          onClick={(e) => rememberOpener(e.currentTarget)}
+        >
+          {face}
+        </Link>
+      );
     // A spine that opens nothing yet is an image with a full name, not a dead button.
     if (!onOpen)
       return (

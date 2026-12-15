@@ -4,18 +4,13 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { shelfBookFrom } from "@/components/books/fromEdition";
 import { Shelf } from "@/components/books/Shelf";
 import { DateSlip, type SlipEntry } from "@/components/paper/DateSlip";
+import { renewLoan } from "@/components/paper/renew";
 import { playEnter, wait } from "@/design/animate";
 import { MOTION } from "@/design/motion";
 import { dueNote, greeting, localDate, shortDay, stampDate } from "./format";
 import type { HomeData, HomeLoan } from "./types";
 
 type RenewState = { entries: SlipEntry[]; refused?: string; dueDate: string };
-
-const REFUSALS: Record<string, string> = {
-  holds_waiting: "Can’t renew: someone is waiting for it.",
-  renewal_limit_reached: "No renewals left on this loan.",
-  demo_write_limit: "The demo’s daily limit is reached. Try again tomorrow.",
-};
 
 /** The note after a due date: overdue / tomorrow / weekday, and how often it was renewed. */
 function slipNote(today: string, dueDate: string, renewals = 0) {
@@ -98,26 +93,16 @@ export function HomeView({ data }: { data: HomeData }) {
   }
 
   async function renewOne(loan: HomeLoan) {
-    const res = await fetch(`/api/v1/loans/${loan.id}/renew`, {
-      method: "POST",
-      headers: { "Idempotency-Key": `renew-${loan.id}-${loan.renewals}` },
-    });
-    if (!res.ok) {
-      const problem = (await res.json().catch(() => ({}))) as {
-        code?: string;
-        title?: string;
-      };
-      const refused =
-        REFUSALS[problem.code ?? ""] ??
-        problem.title ??
-        "That didn’t go through. Try again.";
+    const r = await renewLoan(loan.id, loan.renewals);
+    if (!r.ok) {
+      const { refused } = r;
       setSlips((s) => ({
         ...s,
         [loan.id]: { ...(s[loan.id] as RenewState), refused },
       }));
       return;
     }
-    const renewed = (await res.json()) as { dueDate: string };
+    const renewed = { dueDate: r.dueDate };
     setSlips((s) => {
       const prev = s[loan.id] as RenewState;
       return {

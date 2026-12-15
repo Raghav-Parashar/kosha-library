@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { bookHref, rememberOpener } from "@/components/book/href";
 import {
   LibrarianMessage,
   useWordReveal,
@@ -98,9 +99,16 @@ function AnswerText({ segments }: { segments: Segment[] }) {
         segment.kind === "text" ? (
           <span key={key}>{segment.text}</span>
         ) : (
-          <cite key={key} className="font-display not-italic">
-            {segment.card.title}
-          </cite>
+          <Link
+            key={key}
+            href={bookHref(segment.card.workId)}
+            onClick={(e) => rememberOpener(e.currentTarget)}
+            className="underline decoration-1 decoration-[rgba(28,26,23,.35)] underline-offset-4 hover:decoration-current"
+          >
+            <cite className="font-display not-italic">
+              {segment.card.title}
+            </cite>
+          </Link>
         ),
       )}
     </>
@@ -437,7 +445,9 @@ export function EnquiryDesk({
       typing.current++;
       void ask(query);
     } else if (e.key === "ArrowDown") {
-      const first = list.current?.querySelector<HTMLButtonElement>("button");
+      const first = list.current?.querySelector<HTMLElement>(
+        ".catalogue-card-link",
+      );
       if (first) {
         e.preventDefault();
         first.focus();
@@ -446,18 +456,22 @@ export function EnquiryDesk({
   }
 
   function onListKey(e: KeyboardEvent<HTMLUListElement>) {
-    const buttons = [
-      ...(list.current?.querySelectorAll<HTMLButtonElement>("button") ?? []),
+    // Arrows move between the cards' book links; from a card's Ask button they move from its card.
+    const links = [
+      ...(list.current?.querySelectorAll<HTMLElement>(".catalogue-card-link") ??
+        []),
     ];
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const at = links.findIndex((l) =>
+      l.closest("li")?.contains(document.activeElement),
+    );
     if (at === -1) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      buttons[at + 1]?.focus();
+      links[at + 1]?.focus();
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       if (at === 0) input.current?.focus();
-      else buttons[at - 1]?.focus();
+      else links[at - 1]?.focus();
     } else if (e.key === "Escape") {
       e.preventDefault();
       input.current?.focus();
