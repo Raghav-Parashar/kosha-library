@@ -16,13 +16,13 @@
     "db:migrate": "tsx scripts/migrate.ts"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.2",
-    "@electric-sql/pglite-pgvector": "0.1.2",
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-pgvector": "0.1.3",
     "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "0.31.11",
     "kysely": "0.29.9",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "5.1.2"
   },
