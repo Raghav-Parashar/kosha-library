@@ -2246,6 +2246,10 @@ html.no-grain body::before {
 .staff-nav::-webkit-scrollbar {
   display: none;
 }
+/* In a row that scrolls, links keep their width instead of squeezing into each other. */
+.staff-nav > a {
+  flex: none;
+}
 @media (min-width: 900px) {
   .staff-nav {
     mask-image: none;
