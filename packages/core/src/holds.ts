@@ -388,6 +388,8 @@ export async function waitForEdition(
   editionId: string,
   position: number,
   now: Date,
+  /** Copies not bought yet: "what if" for the order slip. They count as free after one median loan. */
+  extraCopies = 0,
 ): Promise<(WaitEstimate & { isDemo: boolean }) | null> {
   const copies = await db
     .select({ id: copy.id, status: copy.status })
@@ -416,7 +418,7 @@ export async function waitForEdition(
   const today = localDate(now, lib.timezone);
   const estimate = predictWait({
     position,
-    copies: copies.length,
+    copies: copies.length + extraCopies,
     daysLeftOnLoans: active.map((l) =>
       daysBetween(today, localDate(l.dueAt, lib.timezone)),
     ),

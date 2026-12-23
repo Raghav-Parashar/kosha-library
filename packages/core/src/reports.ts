@@ -173,3 +173,57 @@ export async function notFoundSearches(
     lastDay: r.lastDay,
   }));
 }
+
+export interface LoanDay {
+  /** Library-local date. */
+  day: string;
+  issued: number;
+  returned: number;
+}
+
+/** Staff: loans issued and returned on each of the last `days` library days, oldest first. */
+export async function loanActivity(
+  db: Db,
+  actor: Actor,
+  input: { days?: number; now?: Date } = {},
+): Promise<{
+  days: LoanDay[];
+  issued: number;
+  returned: number;
+  isDemo: boolean;
+}> {
+  requireStaff(actor);
+  const lib = await loadLibrary(db, actor.libraryId);
+  const now = input.now ?? new Date();
+  const n = Math.min(60, Math.max(1, input.days ?? 14));
+  const today = localDate(now, lib.timezone);
+  const first = addDays(today, -(n - 1));
+  const since = startOfLocalDay(first, lib.timezone);
+  const tz = lib.timezone;
+  const issuedRows = rowsOf<{ day: string; n: string | number }>(
+    await db.execute(sql`
+      select to_char(${loan.issuedAt} at time zone ${tz}, 'YYYY-MM-DD') as day, count(*) as n
+      from ${loan}
+      where ${loan.libraryId} = ${actor.libraryId} and ${loan.issuedAt} >= ${since.toISOString()}::timestamptz
+      group by 1`),
+  );
+  const returnedRows = rowsOf<{ day: string; n: string | number }>(
+    await db.execute(sql`
+      select to_char(${loan.returnedAt} at time zone ${tz}, 'YYYY-MM-DD') as day, count(*) as n
+      from ${loan}
+      where ${loan.libraryId} = ${actor.libraryId} and ${loan.returnedAt} >= ${since.toISOString()}::timestamptz
+      group by 1`),
+  );
+  const I = new Map(issuedRows.map((r) => [r.day, Number(r.n)]));
+  const R = new Map(returnedRows.map((r) => [r.day, Number(r.n)]));
+  const days = Array.from({ length: n }, (_, i) => {
+    const day = addDays(first, i);
+    return { day, issued: I.get(day) ?? 0, returned: R.get(day) ?? 0 };
+  });
+  return {
+    days,
+    issued: days.reduce((a, d) => a + d.issued, 0),
+    returned: days.reduce((a, d) => a + d.returned, 0),
+    isDemo: lib.isDemo,
+  };
+}

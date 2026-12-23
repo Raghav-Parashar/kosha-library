@@ -3,8 +3,9 @@
 import { copy, edition, hold, purchaseRequest } from "@kosha/db";
 import { and, count, eq, inArray, notInArray } from "drizzle-orm";
 import { type Actor, requireStaff } from "./actor";
-import type { Db } from "./context";
+import { type Db, loadLibrary } from "./context";
 import { DomainError } from "./errors";
+import { waitForEdition } from "./holds";
 
 export interface PurchaseOrder {
   id: string;
@@ -110,4 +111,70 @@ export async function editionsOnOrder(
       ),
     );
   return new Set(rows.flatMap((r) => (r.editionId ? [r.editionId] : [])));
+}
+
+export interface OrderForecast {
+  editionId: string;
+  waiting: number;
+  copies: number;
+  extra: number;
+  /** Predicted wait for the last place in the queue today, and with `extra` more copies. */
+  waitNow: { lowDays: number; highDays: number } | null;
+  waitAfter: { lowDays: number; highDays: number } | null;
+  isDemo: boolean;
+}
+
+/** Staff: what buying `extra` more copies would do to the wait at the back of the queue (estimate). */
+export async function orderForecast(
+  db: Db,
+  actor: Actor,
+  input: { editionId: string; extra: number; now?: Date },
+): Promise<OrderForecast> {
+  requireStaff(actor);
+  const now = input.now ?? new Date();
+  const [e] = await db
+    .select({ id: edition.id })
+    .from(edition)
+    .where(
+      and(
+        eq(edition.id, input.editionId),
+        eq(edition.libraryId, actor.libraryId),
+      ),
+    );
+  if (!e) throw new DomainError("not_found");
+  const lib = await loadLibrary(db, actor.libraryId);
+  const [[w], [c]] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(hold)
+      .where(and(eq(hold.editionId, e.id), eq(hold.status, "waiting"))),
+    db
+      .select({ n: count() })
+      .from(copy)
+      .where(
+        and(
+          eq(copy.editionId, e.id),
+          notInArray(copy.status, ["lost", "damaged", "withdrawn"]),
+        ),
+      ),
+  ]);
+  const waiting = w?.n ?? 0;
+  const pick = (x: { lowDays: number; highDays: number } | null) =>
+    x ? { lowDays: x.lowDays, highDays: x.highDays } : null;
+  const [now0, after] =
+    waiting > 0
+      ? await Promise.all([
+          waitForEdition(db, lib, e.id, waiting, now),
+          waitForEdition(db, lib, e.id, waiting, now, input.extra),
+        ])
+      : [null, null];
+  return {
+    editionId: e.id,
+    waiting,
+    copies: c?.n ?? 0,
+    extra: input.extra,
+    waitNow: pick(now0),
+    waitAfter: pick(after),
+    isDemo: lib.isDemo,
+  };
 }
