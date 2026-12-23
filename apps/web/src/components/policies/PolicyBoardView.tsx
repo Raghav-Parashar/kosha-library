@@ -15,6 +15,11 @@ import { MOTION } from "@/design/motion";
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
 const TILT = [-2, 1.5, -1];
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+const WHO: Record<string, string> = {
+  student: "Students",
+  faculty: "Faculty",
+  staff: "Staff",
+};
 
 function noticeLines(p: PolicyNotice): string[] {
   return [
@@ -147,8 +152,7 @@ export function PolicyBoardView({ data }: { data: PolicyBoard }) {
             >
               <i className="pin" aria-hidden="true" />
               <h2 id={`notice-${p.memberType}`}>
-                {p.memberType[0]?.toUpperCase()}
-                {p.memberType.slice(1)}s
+                {WHO[p.memberType] ?? p.memberType}
               </h2>
               <ul>
                 {noticeLines(p).map((l) => (
