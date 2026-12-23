@@ -1,8 +1,8 @@
 // The circulation desk's scans (staff only): a member card, a copy barcode.
 import { createRoute, z } from "@hono/zod-openapi";
-import { deskCopy, deskMember, memberLedger } from "@kosha/core";
+import { deskCopy, deskMember, memberLedger, setClosedDay } from "@kosha/core";
 import type { App } from "../context";
-import { rateLimit, requireActor, toJson } from "../guards";
+import { guardWrite, rateLimit, requireActor, toJson } from "../guards";
 import { problemResponses, Uuid } from "../schemas";
 
 const security = [{ session: [] }];
@@ -127,6 +127,62 @@ export function registerDesk(app: App) {
         c.get("deps").now(),
       );
       return c.json(toJson(l) as never, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/calendar/{day}",
+      tags: ["Desk"],
+      summary:
+        "Staff: close a day (or open it again). New due dates skip closed days; loans out keep theirs.",
+      security,
+      request: {
+        params: z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+        body: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: z.object({
+                closed: z.boolean(),
+                reason: z.string().max(80).optional(),
+              }),
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "The day",
+          content: {
+            "application/json": {
+              schema: z
+                .object({
+                  day: z.string(),
+                  closed: z.boolean(),
+                  reason: z.string().nullable(),
+                  dueThatDay: z.number().int(),
+                })
+                .openapi("CalendarDay"),
+            },
+          },
+        },
+        ...problemResponses(400, 401, 403, 422, 429),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      await guardWrite(c, actor);
+      const { day } = c.req.valid("param");
+      const { closed, reason } = c.req.valid("json");
+      const r = await setClosedDay(c.get("deps").db, actor, {
+        day,
+        closed,
+        ...(reason !== undefined ? { reason } : {}),
+        now: c.get("deps").now(),
+      });
+      return c.json(r as never, 200);
     },
   );
 }

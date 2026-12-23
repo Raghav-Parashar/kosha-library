@@ -15,6 +15,7 @@ export * from "./loans";
 export * from "./members";
 export * from "./pagination";
 export * from "./pickup";
+export * from "./policies";
 export * from "./privacy";
 export * from "./proposals";
 export * from "./purchases";

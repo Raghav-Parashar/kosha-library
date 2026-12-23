@@ -18,7 +18,8 @@ export function StaffHeader({
     | "holds"
     | "fines"
     | "members"
-    | "reports";
+    | "reports"
+    | "policies";
 }) {
   const link =
     "inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]";
@@ -92,6 +93,13 @@ export function StaffHeader({
             className={link}
           >
             Reports
+          </Link>
+          <Link
+            href="/desk/policies"
+            aria-current={current === "policies" ? "page" : undefined}
+            className={link}
+          >
+            Policies
           </Link>
           <Link href="/ask" className={link}>
             Ask Kosha
