@@ -5,6 +5,7 @@ export * from "./book";
 export * from "./catalog";
 export { type Db, inTransaction, loadLibrary } from "./context";
 export * from "./dates";
+export * from "./desk";
 export * from "./errors";
 export * from "./fines";
 export * from "./history";
