@@ -313,6 +313,46 @@ export const purchaseRequest = pgTable("purchase_request", {
   createdAt: createdAt(),
 });
 
+export const catalogDraftStatus = pgEnum("catalog_draft_status", [
+  "draft",
+  "filed",
+  "discarded",
+]);
+
+/**
+ * A catalogue record waiting for a librarian (DESIGN.md: Catalogue drafts). `fields` holds the
+ * merged record; `estimated` names the fields Kosha guessed (shown dotted with a "check" tag).
+ * Filing creates the edition and its copies.
+ */
+export const catalogDraft = pgTable(
+  "catalog_draft",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    libraryId: libraryId(),
+    isbn13: text("isbn13").notNull(),
+    status: catalogDraftStatus("status").notNull().default("draft"),
+    /** Where the record came from: openlibrary, manual. */
+    source: text("source").notNull(),
+    fields: jsonb("fields").notNull(),
+    estimated: text("estimated").array().notNull().default(sql`'{}'::text[]`),
+    lookupMs: integer("lookup_ms"),
+    createdBy: uuid("created_by").references(() => member.id, {
+      onDelete: "set null",
+    }),
+    editionId: uuid("edition_id").references(() => edition.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    filedAt: instant("filed_at"),
+  },
+  (t) => [
+    index("catalog_draft_library_status_idx").on(t.libraryId, t.status),
+    uniqueIndex("catalog_draft_open_isbn_uq")
+      .on(t.libraryId, t.isbn13)
+      .where(sql`${t.status} = 'draft'`),
+  ],
+);
+
 /** Anonymised: no member, no session, no IP. Day bucket only. */
 export const searchLog = pgTable(
   "search_log",
