@@ -2871,6 +2871,7 @@ html.no-grain body::before {
   padding-left: 10px;
 }
 .stack {
+  flex: none;
   margin: 0;
   width: 110px;
   text-align: center;
@@ -3054,7 +3055,15 @@ html.no-grain body::before {
     grid-template-columns: minmax(0, 1fr);
   }
   .stacks {
+    gap: 12px;
     overflow-x: auto;
+    padding-bottom: 6px;
+  }
+  .stack {
+    width: 84px;
+  }
+  .stack-books > i {
+    max-width: 62px;
   }
   .date-strip {
     grid-template-columns: repeat(7, minmax(0, 1fr));
