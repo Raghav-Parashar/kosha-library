@@ -213,6 +213,7 @@ Runs when a room's view first crosses 45% visibility. The delay `d` starts at 12
 
 ## Room click interactions
 - **Approve and file** (catalogue card): stamp, then at +600 ms `translate(−300px, 320px) scale(.5)`, opacity 0, over 800 ms with `turn`, into the drawer.
+  - **⚠ Built (Catalogue drafts):** the draft is real (Open Library Books API; a card to fill by hand when nothing is found). The main entry and title type onto the card at 22 ms a character; the count lives in React state, so an edit mid-typing just shows in full. The call number is estimated by rule from the subjects (rough Dewey hundreds, Cutter from the first author's surname), dotted with a `check` tag that pulses once (900 ms `stamp`). The red head line sits under the call-number row as an inset shadow, so it adds no height and the text stays on its rules. The drawer label is the card's Dewey hundreds (e.g. 100–199). A shelf is required before filing.
 - **Approve and add** (phone sheet): stamp, then at +700 ms the sheet goes `translateY(0 → 100%)` over 700 ms with `turn`.
 - **Place a hold** (book page): a "you" row joins the queue with a marigold bar (opacity 0, y 10px → rest, 400 ms), and the stamp reads `YOU ARE 3RD`.
 - **Delete history** (vault): the envelope shreds into 14 strips. Each strip moves `translateY(160 + (i mod 3)·30 px) rotate(±8°)` to opacity 0 over 900 ms ease-in, with delay 500 + 30i ms.
