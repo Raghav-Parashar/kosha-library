@@ -11,6 +11,7 @@ const STAFF = [
   "/desk",
   "/desk/circulation",
   "/desk/drafts",
+  "/desk/scan",
   "/desk/holds",
   "/desk/fines",
   "/desk/members",

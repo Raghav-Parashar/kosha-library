@@ -3368,3 +3368,365 @@ html.no-grain body::before {
     animation: none !important;
   }
 }
+
+/* ---------- Scan to catalogue (phone): camera, marigold frame, the draft sheet ---------- */
+.pscan {
+  position: relative;
+  height: calc(100svh - var(--header-h));
+  color: #f3ebdd;
+}
+.pscan-aside {
+  display: none;
+}
+.pscan-device {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--room-bg);
+}
+.pscan-camera {
+  position: relative;
+  flex: 0 0 54%;
+  overflow: hidden;
+  background: #0f0e0c;
+}
+.pscan-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+.pscan-video[data-live] {
+  opacity: 1;
+}
+.pscan-frame {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 16%;
+  height: 40%;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--marigold);
+  border-radius: 12px;
+  box-shadow: 0 0 0 100vmax rgba(15, 14, 12, 0.42);
+}
+.pscan-bars {
+  width: 120px;
+  height: 62px;
+  background: repeating-linear-gradient(
+    90deg,
+    #eee 0 2px,
+    transparent 2px 4px,
+    #eee 4px 7px,
+    transparent 7px 9px
+  );
+  opacity: 0.85;
+}
+.pscan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: var(--marigold);
+  box-shadow: 0 0 12px 3px rgba(242, 163, 58, 0.7);
+  pointer-events: none;
+}
+.pscan-status {
+  position: absolute;
+  left: 50%;
+  top: calc(56% + 12px);
+  translate: -50% 0;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: rgba(15, 14, 12, 0.82);
+  text-align: center;
+  font: 600 13px var(--font-mono);
+  color: var(--marigold);
+}
+.pscan-controls {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 20px 24px;
+}
+.pscan-btn {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--cloth-teal);
+  font: 600 14px var(--font-sans);
+  color: #f3ebdd;
+  cursor: pointer;
+}
+.pscan-btn[data-tone="marigold"] {
+  background: var(--marigold);
+  color: #2a1a04;
+}
+.pscan-btn[data-tone="quiet"] {
+  border: 1.5px solid rgba(243, 235, 221, 0.4);
+  background: transparent;
+}
+.pscan-btn[aria-disabled="true"] {
+  opacity: 0.6;
+}
+.pscan-typed {
+  margin-top: 16px;
+}
+.pscan-typed label {
+  display: block;
+  margin-bottom: 4px;
+  font: 600 13px var(--font-mono);
+  color: var(--marigold);
+}
+.pscan-typed > div {
+  display: flex;
+  gap: 8px;
+}
+.pscan-typed .pscan-btn {
+  width: auto;
+  flex: none;
+}
+.pscan-typed input,
+.pscan-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid rgba(28, 26, 23, 0.25);
+  border-radius: 8px;
+  background: #fffdf7;
+  font: 16px var(--font-sans);
+  color: #1c1a17;
+}
+.pscan-typed input {
+  font-family: var(--font-mono);
+}
+.pscan-controls :focus-visible {
+  outline: 2px solid var(--marigold);
+  outline-offset: 2px;
+}
+.pscan-problem {
+  margin: 10px 0 0;
+  font: 14px / 1.45 var(--font-sans);
+  color: #f0a59f;
+}
+.pscan-problem[data-on="paper"] {
+  margin: 0;
+  color: var(--cloth-madder);
+}
+.pscan-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  font: 13px var(--font-sans);
+  color: rgba(243, 235, 221, 0.75);
+}
+.pscan-try code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  font: 13px var(--font-mono);
+  color: #f3ebdd;
+  user-select: all;
+}
+.pscan-filed {
+  display: block;
+  margin-top: 14px;
+  font: 14px / 1.5 var(--font-sans);
+}
+.pscan-filed a,
+.pscan-aside a {
+  color: var(--marigold);
+}
+.pscan-waiting {
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 14px var(--font-sans);
+  color: var(--marigold);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.pscan-sheet {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: 46%;
+  bottom: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 18px 18px 0 0;
+  background: var(--room-paper);
+  box-shadow: 0 -14px 30px rgba(0, 0, 0, 0.45);
+  color: #1c1a17;
+  transition: top 400ms var(--ease-arrive);
+}
+.pscan-sheet[data-open] {
+  top: 6%;
+}
+.pscan-handle {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 28px;
+  border: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--room-paper);
+  cursor: grab;
+  touch-action: none;
+}
+.pscan-handle span {
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(28, 26, 23, 0.3);
+}
+.pscan-sheet :focus-visible {
+  outline: 2px solid var(--cloth-teal);
+  outline-offset: 2px;
+}
+.pscan-card {
+  position: relative;
+  padding: 0 16px 0;
+  font: 12.5px / 24px var(--font-mono);
+}
+.pscan-head {
+  font: 600 11px / 24px var(--font-sans);
+  color: var(--on-shelf);
+  box-shadow: inset 0 -1.5px 0 rgba(142, 47, 42, 0.7);
+}
+.pscan-head[data-manual] {
+  color: var(--cloth-madder);
+}
+.pscan-book {
+  font: 400 20px / 24px var(--font-display);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pscan-sheet[data-open] .pscan-book {
+  white-space: normal;
+}
+.pscan-isbn,
+.pscan-missing {
+  color: #5c554b;
+}
+.pscan-stamp {
+  position: absolute;
+  top: 40px;
+  right: 14px;
+}
+.pscan-stamp .stamp {
+  font-size: 20px;
+}
+.pscan-card .check::after {
+  display: inline-block;
+  animation: check-pulse 900ms var(--ease-stamp) 1;
+}
+.pscan-form {
+  padding: 8px 16px 24px;
+}
+.pscan-form fieldset {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pscan-form label {
+  display: block;
+  font: 600 12px var(--font-mono);
+  color: #5c554b;
+}
+.pscan-form label input {
+  margin-top: 3px;
+}
+.pscan-form small {
+  font-weight: 400;
+}
+.pscan-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 10px;
+}
+.pscan-quiet {
+  display: flex;
+  justify-content: space-between;
+}
+.pscan-quiet button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: 14px var(--font-sans);
+  color: #5c554b;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* At the desk (wide screens) the scanner keeps its phone shape, with a caption beside it. */
+@media (min-width: 900px) {
+  .pscan {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px minmax(0, 1fr);
+    gap: 48px;
+    padding: 28px 0;
+  }
+  .pscan-aside {
+    display: block;
+    align-self: center;
+    justify-self: end;
+    max-width: 300px;
+    font: 15px / 1.55 var(--font-sans);
+    color: rgba(243, 235, 221, 0.82);
+  }
+  .pscan-device {
+    border: 12px solid #000;
+    border-radius: 40px;
+    box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.8);
+  }
+}
+.pscan-title {
+  margin: 0 0 10px;
+  font: 400 34px var(--font-display);
+  color: #f3ebdd;
+}
+@media (max-width: 899px) {
+  .pscan-aside {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .pscan-aside p {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pscan-sheet {
+    transition: none;
+  }
+}

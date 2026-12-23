@@ -21,6 +21,8 @@ const chrome = spawn(
     `--user-data-dir=${join(tmpdir(), "kosha-shoot-profile")}`,
     "--no-first-run",
     "--hide-scrollbars",
+    // e.g. a fake camera: CHROME_FLAGS="--use-fake-ui-for-media-stream --use-fake-device-for-media-stream --use-file-for-fake-video-capture=/path/to.y4m"
+    ...(process.env.CHROME_FLAGS?.split(" ").filter(Boolean) ?? []),
     "about:blank",
   ],
   { stdio: "ignore" },

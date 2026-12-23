@@ -214,7 +214,7 @@ export const MOTION = {
     grow: { extraDelay: 400, duration: 800, step: 100, ease: EASE.arrive },
     wheel: { step: 150 },
     sweep: { duration: 1200, ease: EASE.turn },
-    scanv: { duration: 1100, iterations: 3 },
+    scanv: { duration: 1100, iterations: 3, ease: "ease-in-out" },
     sheet: { delay: 1400, duration: 700, ease: EASE.arrive },
     swing: { fromRotateY: -70, duration: 900, step: 200, ease: EASE.arrive },
     peel: { duration: 900, step: 200, ease: EASE.arrive },
@@ -232,6 +232,8 @@ export const MOTION = {
       ease: EASE.turn,
     },
     sheetAway: { delay: 700, duration: 700, ease: EASE.turn },
+    /** Phone scan sheet: how far a drag must go before it snaps open or shut. */
+    sheetDrag: { snapPx: 48 },
     queueRow: { y: 10, duration: 400 },
     shred: {
       strips: 14,

@@ -15,6 +15,7 @@ export function StaffHeader({
     | "desk"
     | "circulation"
     | "drafts"
+    | "scan"
     | "holds"
     | "fines"
     | "members"
@@ -65,6 +66,13 @@ export function StaffHeader({
             className={link}
           >
             Catalogue
+          </Link>
+          <Link
+            href="/desk/scan"
+            aria-current={current === "scan" ? "page" : undefined}
+            className={link}
+          >
+            Scan
           </Link>
           <Link
             href="/desk/holds"

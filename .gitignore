@@ -41,3 +41,6 @@ test-results/
 
 # Claude Code worktrees for parallel sessions
 /.claude/worktrees/
+
+# copied from zxing-wasm at predev/prebuild
+/apps/web/public/zxing/
