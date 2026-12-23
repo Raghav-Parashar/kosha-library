@@ -224,6 +224,8 @@ Runs when a room's view first crosses 45% visibility. The delay `d` starts at 12
 - **Mark collected** (pickup shelf): the book and its slip go `translateY(−60px)` to opacity 0 over 600 ms ease-in, leaving a gap.
 - **Collect fine**: the receipt tears off with `translateY(−20px) rotate(−3deg)` to opacity 0 over 700 ms ease-in.
 - **Waive fine**: a `WAIVED` stamp. A reason is required first.
+  - **⚠ Built (Holds and pickup shelf):** slips drop into their pigeonholes on entry (`drop`); each slip lifts 8 px on hover or focus; a hold that lapses today glows (madder ring, marigold halo) and says so in words. **Mark collected** is a real checkout of that copy to the holder (which fulfils the hold, idempotent per hold), then the `collect` motion slides the book out, leaving a "collected" gap.
+  - **⚠ Built (Fines):** the receipts show the stored rule in words (days late, grace, per-day rate, cap, closed days not counted). **Waive…** opens a reason field (3–500 characters, focus moves into it) before anything is sent. **Collect** records cash only and tears the receipt off (`tearReceipt`). The carbon sheet peels back on entry (`peel`, 900 ms `arrive`).
 - **Calendar day** (notice board): the cell fills `#f6d9d4` and gets a `CLOSED` stamp (mono 700 8px, rotate −8°).
 - **Order / Confirm purchase**: a `PURCHASE SLIP FILED` or `ORDER FILED · date` stamp.
 
