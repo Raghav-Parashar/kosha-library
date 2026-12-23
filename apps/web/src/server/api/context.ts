@@ -1,6 +1,6 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { CircuitBreaker, ProviderEntry } from "@kosha/ai";
-import type { Actor, Db } from "@kosha/core";
+import type { Actor, Db, IsbnLookup } from "@kosha/core";
 import type { DiscoveryDb } from "@kosha/db";
 import type { Auth } from "../auth";
 import type { RateLimiter } from "./rate-limit";
@@ -23,6 +23,8 @@ export interface ApiDeps {
   trustedOrigins: string[];
   cronSecret: string | undefined;
   now: () => Date;
+  /** ISBN lookup for catalogue drafts (Open Library in production). Absent: nothing is found. */
+  isbnLookup?: IsbnLookup;
 }
 
 export interface AppEnv {

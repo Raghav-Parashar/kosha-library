@@ -1,5 +1,6 @@
 // Builds the API once per server instance from the environment. Server-only.
 import { CircuitBreaker, providersFromEnv } from "@kosha/ai";
+import { openLibraryLookup } from "../openlibrary";
 import { getServices } from "../services";
 import { API_BASE, createApi } from "./app";
 import { problemResponse } from "./problem";
@@ -54,6 +55,7 @@ export function getApiHandler(): Handler {
       trustedOrigins: config.trustedOrigins,
       cronSecret: config.cronSecret,
       now: () => new Date(),
+      isbnLookup: openLibraryLookup,
     });
     handle = (req) => app.fetch(req);
   }

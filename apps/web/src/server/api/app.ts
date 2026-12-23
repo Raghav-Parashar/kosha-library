@@ -12,6 +12,7 @@ import { registerAi } from "./routes/ai";
 import { registerCatalog } from "./routes/catalog";
 import { registerCirculation } from "./routes/circulation";
 import { registerDesk } from "./routes/desk";
+import { registerDrafts } from "./routes/drafts";
 import { registerPrivacy } from "./routes/privacy";
 import { registerReports } from "./routes/reports";
 import { registerSystem } from "./routes/system";
@@ -79,6 +80,7 @@ export function createApi(deps: ApiDeps): App {
   registerCatalog(app);
   registerCirculation(app);
   registerDesk(app);
+  registerDrafts(app);
   registerPrivacy(app);
   registerReports(app);
   registerAi(app);
