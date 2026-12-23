@@ -11,6 +11,7 @@ export * from "./fines";
 export * from "./history";
 export * from "./holds";
 export * from "./loans";
+export * from "./members";
 export * from "./pagination";
 export * from "./pickup";
 export * from "./privacy";
