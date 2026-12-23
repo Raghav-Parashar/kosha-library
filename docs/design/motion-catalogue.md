@@ -219,6 +219,7 @@ Runs when a room's view first crosses 45% visibility. The delay `d` starts at 12
 - **Export** (vault): a `SEALED` stamp.
 - **Turn off history** (vault): an `OFF` stamp.
 - **Scan** (desk): a beam travels top 0 → 100% over 600 ms. At 550 ms the target flashes `rgba(242,163,58,.35)` and fades back over 500 ms, the result line appears, and after the copy scan the slip is stamped with the due date.
+  - **⚠ Built (Circulation desk):** the beam and flash play on every real scan (USB scanner or typing, then Enter), and the lookup runs alongside, so the result never waits for the motion. On entry one scan line sweeps the counter (`sweep`, 1200 ms `turn`). **Return** mode, which the artifact didn't have, scans one copy and stamps `IN <date>` under its due date, with a note: back to its shelf, onto the hold shelf when someone is waiting, or a late fine. In the demo library the desk lists the persona cards and three barcodes on the shelf to try.
 - **Next member** (register): the top card goes `rotateX(0 → −100deg)` to opacity 0 over 450 ms ease-in, then moves to the back of the file.
 - **Mark collected** (pickup shelf): the book and its slip go `translateY(−60px)` to opacity 0 over 600 ms ease-in, leaving a gap.
 - **Collect fine**: the receipt tears off with `translateY(−20px) rotate(−3deg)` to opacity 0 over 700 ms ease-in.
