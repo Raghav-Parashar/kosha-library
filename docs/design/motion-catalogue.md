@@ -188,6 +188,10 @@ Port the `Marble` class verbatim and add a seeded RNG (`seed = seed × 16807 mod
 - **A stack is capped at 14 books** with "+N" beyond, so a very long queue can't run off the panel. On phones the stacks give way to the numbers.
 - **Searched-not-found bars grow** with the queue-bar motion (800 ms `arrive`, 100 ms stagger), as in the artifact's `grow`.
 
+**⚠ Built (Reports, Policies):**
+- **Reports:** stacks build up book by book (`rise`, 30 ms apart); the exact value follows the cursor; every panel names its source. The order slip shows the predicted wait at the back of the queue today and with the suggested copies (an estimate, labelled demo in the demo library). Confirm purchase stamps `ORDER FILED · <date>`. Loans are a 14-day strip of date stamps with issued and returned bars (800 ms `arrive`).
+- **Policies:** notices drop in with `pinned` (−30 px, scale 1.06, 650 ms `stamp`, +140 ms) and lift 6 px on hover. Clicking a calendar day stamps `CLOSED` (−8°) or opens it again. Past days are disabled, and the note says how many loans already fall due that day.
+
 ## Room enter vocabulary (`playRoom`)
 Runs when a room's view first crosses 45% visibility. The delay `d` starts at 120 ms and accumulates as listed; the defaults are 600 ms, `arrive`, `fill: backwards`.
 | key | keyframes | timing | +d |

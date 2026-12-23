@@ -3084,7 +3084,7 @@ html.no-grain body::before {
   margin-inline: auto;
 }
 .board-title {
-  margin: 0;
+  margin: 0 auto;
   font: 400 clamp(30px, 4vw, 36px) var(--font-display);
   color: #2a1a0c;
 }
