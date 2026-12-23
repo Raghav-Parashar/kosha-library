@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { KoshaLockup } from "@/components/brand/KoshaMark";
 import { HEADER_H } from "./MemberHeader";
+import { ScrollCurrentIntoView } from "./ScrollCurrentIntoView";
 import { SignOutButton } from "./SignOutButton";
 
 /**
@@ -34,7 +35,7 @@ export function StaffHeader({
         </Link>
         <nav
           aria-label="Desk rooms"
-          className="flex gap-0 text-[15px] sm:gap-1"
+          className="staff-nav flex min-w-0 gap-0 overflow-x-auto text-[15px] sm:gap-1"
         >
           <Link
             href="/desk"
@@ -68,6 +69,7 @@ export function StaffHeader({
             Ask Kosha
           </Link>
         </nav>
+        <ScrollCurrentIntoView selector=".staff-nav" />
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
           <SignOutButton />
         </div>
