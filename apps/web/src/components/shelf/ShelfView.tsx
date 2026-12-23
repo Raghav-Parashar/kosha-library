@@ -504,7 +504,10 @@ function ReadingLog({ history }: { history: ShelfData["history"] }) {
     return (
       <p className="shelf-empty">
         Reading history is off. Kosha keeps no record of the books you return,
-        so there is nothing to show here.
+        so there is nothing to show here.{" "}
+        <Link href="/privacy" className="underline underline-offset-2">
+          Change this in Privacy
+        </Link>
       </p>
     );
   if (history.items.length === 0)
@@ -528,7 +531,12 @@ function ReadingLog({ history }: { history: ShelfData["history"] }) {
     >
       <div data-first className="reading-log-head">
         <span>READING LOG</span>
-        <span>only you can see this</span>
+        <span>
+          only you can see this ·{" "}
+          <Link href="/privacy" className="underline underline-offset-2">
+            privacy
+          </Link>
+        </span>
       </div>
       <ol className="m-0 list-none p-0">
         {history.items.map((e) => (

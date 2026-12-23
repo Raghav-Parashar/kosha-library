@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { KoshaLockup } from "@/components/brand/KoshaMark";
+import { ScrollCurrentIntoView } from "./ScrollCurrentIntoView";
 import { SignOutButton } from "./SignOutButton";
 
 export const HEADER_H = 57;
@@ -12,7 +13,7 @@ export function MemberHeader({
   current,
   memberName,
 }: {
-  current: "home" | "shelf" | "ask" | "book";
+  current: "home" | "shelf" | "ask" | "book" | "privacy";
   memberName?: string;
 }) {
   return (
@@ -33,7 +34,10 @@ export function MemberHeader({
             wordClassName="max-sm:sr-only"
           />
         </Link>
-        <nav aria-label="Rooms" className="flex gap-0 text-[15px] sm:gap-1">
+        <nav
+          aria-label="Rooms"
+          className="staff-nav flex min-w-0 gap-0 overflow-x-auto text-[15px] sm:gap-1"
+        >
           <Link
             href="/home"
             aria-current={current === "home" ? "page" : undefined}
@@ -55,7 +59,15 @@ export function MemberHeader({
           >
             Ask Kosha
           </Link>
+          <Link
+            href="/privacy"
+            aria-current={current === "privacy" ? "page" : undefined}
+            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
+          >
+            Privacy
+          </Link>
         </nav>
+        <ScrollCurrentIntoView selector=".staff-nav" />
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
           {memberName && (
             <span className="hidden text-[14px] text-ink-2 sm:inline">
