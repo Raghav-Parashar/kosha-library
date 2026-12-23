@@ -1,6 +1,6 @@
 // The circulation desk's scans (staff only): a member card, a copy barcode.
 import { createRoute, z } from "@hono/zod-openapi";
-import { deskCopy, deskMember } from "@kosha/core";
+import { deskCopy, deskMember, memberLedger } from "@kosha/core";
 import type { App } from "../context";
 import { rateLimit, requireActor, toJson } from "../guards";
 import { problemResponses, Uuid } from "../schemas";
@@ -93,6 +93,40 @@ export function registerDesk(app: App) {
         c.get("deps").now(),
       );
       return c.json(toJson(r) as never, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/desk/members/{id}/ledger",
+      tags: ["Desk"],
+      summary:
+        "Staff: a member's ledger — loans, holds, fines; never their reading history",
+      security,
+      request: { params: z.object({ id: Uuid }) },
+      responses: {
+        200: {
+          description: "Ledger",
+          content: {
+            "application/json": {
+              schema: z.record(z.string(), z.unknown()).openapi("Ledger"),
+            },
+          },
+        },
+        ...problemResponses(401, 403, 404),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      await rateLimit(c, "read", actor.userId);
+      const l = await memberLedger(
+        c.get("deps").db,
+        actor,
+        c.req.valid("param").id,
+        c.get("deps").now(),
+      );
+      return c.json(toJson(l) as never, 200);
     },
   );
 }

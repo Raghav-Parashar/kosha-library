@@ -11,7 +11,7 @@ import { SignOutButton } from "./SignOutButton";
 export function StaffHeader({
   current,
 }: {
-  current: "desk" | "circulation" | "holds" | "fines";
+  current: "desk" | "circulation" | "holds" | "fines" | "members";
 }) {
   const link =
     "inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]";
@@ -64,6 +64,13 @@ export function StaffHeader({
             className={link}
           >
             Fines
+          </Link>
+          <Link
+            href="/desk/members"
+            aria-current={current === "members" ? "page" : undefined}
+            className={link}
+          >
+            Members
           </Link>
           <Link href="/ask" className={link}>
             Ask Kosha
