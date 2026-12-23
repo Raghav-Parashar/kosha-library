@@ -12,6 +12,7 @@ export * from "./history";
 export * from "./holds";
 export * from "./loans";
 export * from "./pagination";
+export * from "./pickup";
 export * from "./proposals";
 export * from "./purchases";
 export * from "./recommendations";
