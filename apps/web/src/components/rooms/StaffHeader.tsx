@@ -57,6 +57,13 @@ export function StaffHeader({
           >
             Holds
           </Link>
+          <Link
+            href="/desk/fines"
+            aria-current={current === "fines" ? "page" : undefined}
+            className={link}
+          >
+            Fines
+          </Link>
           <Link href="/ask" className={link}>
             Ask Kosha
           </Link>

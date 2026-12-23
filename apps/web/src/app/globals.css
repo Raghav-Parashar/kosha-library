@@ -2099,6 +2099,145 @@ html.no-grain body::before {
   }
 }
 
+/* ---------- Fines: the pink carbon receipt book ---------- */
+.fines-title {
+  margin: 0;
+  font: 400 clamp(30px, 4vw, 38px) var(--font-display);
+  color: #f7e9ec;
+}
+.fines-sub {
+  font: 15px var(--font-sans);
+  color: rgba(247, 233, 236, 0.7);
+  vertical-align: middle;
+}
+.fines-note {
+  margin: 8px 0 0;
+  max-width: 620px;
+  font: 14px / 1.5 var(--font-sans);
+  color: rgba(247, 233, 236, 0.75);
+}
+.receipts {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.receipt {
+  position: relative;
+  padding: 18px 22px 30px;
+  border-radius: 4px;
+  background: var(--room-paper);
+  box-shadow: 0 24px 40px -24px #000;
+  color: #1c1a17;
+}
+.receipt-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font: 600 12px var(--font-mono);
+  color: var(--cloth-madder);
+}
+.receipt-who {
+  margin: 8px 0 6px;
+  font: 400 26px / 1.15 var(--font-display);
+}
+.receipt-who > span {
+  font: 14px var(--font-mono);
+  color: #5c554b;
+}
+.receipt-body {
+  font: 13.5px / 1.9 var(--font-mono);
+}
+.receipt-total {
+  font-weight: 700;
+}
+.receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.receipt-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1.5px solid rgba(28, 26, 23, 0.35);
+  border-radius: 8px;
+  background: transparent;
+  font: 600 14px var(--font-sans);
+  color: #1c1a17;
+  cursor: pointer;
+}
+.receipt-btn[data-tone="madder"] {
+  border-color: var(--cloth-madder);
+  background: var(--cloth-madder);
+  color: #fff;
+}
+.receipt-btn[data-tone="outline"] {
+  border-color: var(--cloth-madder);
+  color: var(--cloth-madder);
+}
+.receipt-btn[aria-disabled="true"] {
+  opacity: 0.6;
+}
+.receipt-btn:focus-visible,
+.receipt-waive textarea:focus-visible {
+  outline: 2px solid var(--cloth-madder);
+  outline-offset: 2px;
+}
+.receipt-waive {
+  margin-top: 14px;
+}
+.receipt-waive label {
+  display: block;
+  margin-bottom: 4px;
+  font: 600 13px var(--font-sans);
+}
+.receipt-waive textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid rgba(28, 26, 23, 0.3);
+  border-radius: 6px;
+  background: #fffafb;
+  font: 14px var(--font-sans);
+  color: #1c1a17;
+  resize: vertical;
+}
+.receipt-waived {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  font: 13px var(--font-sans);
+  color: #5c554b;
+}
+.receipt-waived .stamp {
+  font-size: 18px;
+}
+.receipt-alert {
+  margin: 10px 0 0;
+  font: 13.5px var(--font-sans);
+  color: var(--cloth-madder);
+}
+.receipt-tear {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  border-top: 2px dashed rgba(142, 47, 42, 0.4);
+}
+@media (max-width: 640px) {
+  .fines-sub {
+    display: block;
+    margin-top: 6px;
+  }
+  .receipt {
+    padding: 16px 16px 28px;
+  }
+}
+
 /* ---------- Reduced motion: final states only ---------- */
 @media (prefers-reduced-motion: reduce) {
   *,
