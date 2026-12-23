@@ -1,9 +1,20 @@
 // ISBN lookup against Open Library's free Books API (₹0, no key). Server-only. The reply is untrusted
 // data: core cleans every field before it is stored. Any failure or slow reply means "found nothing",
 // and the draft is filled in by hand.
+import {
+  getDefaultAutoSelectFamilyAttemptTimeout,
+  setDefaultAutoSelectFamilyAttemptTimeout,
+} from "node:net";
 import type { IsbnLookup, LookupResult } from "@kosha/core";
 
 const TIMEOUT_MS = 4000;
+
+// Node gives each address only 250 ms before trying the next. On networks where IPv4 is reached
+// through slower paths (NAT64, some campus links) every attempt is cut off and the lookup fails, as
+// it did locally. Waiting up to 2 s per address only ever makes a connection more likely.
+const ATTEMPT_MS = 2000;
+if (getDefaultAutoSelectFamilyAttemptTimeout() < ATTEMPT_MS)
+  setDefaultAutoSelectFamilyAttemptTimeout(ATTEMPT_MS);
 
 interface OlBook {
   title?: unknown;
