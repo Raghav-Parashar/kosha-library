@@ -17,7 +17,7 @@ const rupees = (paise: number) =>
 /** The rule that produced a fine, in words: the receipt explains itself. */
 export function ruleLines(r: FineRule): string[] {
   const late = `${r.lateOpenDays} open ${r.lateOpenDays === 1 ? "day" : "days"} late (due ${dayMonth(r.dueDate)}, back ${dayMonth(r.returnDate)})`;
-  const grace = `rule: ${rupees(r.finePerDayPaise)} a day after ${r.graceDays} ${r.graceDays === 1 ? "day" : "days"}’ grace (${r.memberType})`;
+  const grace = `rule: ${rupees(r.finePerDayPaise)} a day after ${r.graceDays} ${r.graceDays === 1 ? "day’s" : "days’"} grace (${r.memberType})`;
   const charged = `${r.chargeableDays} ${r.chargeableDays === 1 ? "day" : "days"} charged${r.capped ? `, capped at ${rupees(r.fineCapPaise)}` : ""}`;
   const closed =
     r.closedDaysSkipped.length > 0
