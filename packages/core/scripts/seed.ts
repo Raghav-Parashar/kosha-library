@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { loadEnv, requireEnv } from "../../db/scripts/env";
 import type { Db } from "../src/context";
 import { isLocalDate } from "../src/dates";
+import { seedDemoCollections } from "../src/demo/collections";
 import { DEMO_ANCHOR, demoWorks, resetDemo, seedDemo } from "../src/demo/seed";
 
 loadEnv();
@@ -19,12 +20,14 @@ if (!isLocalDate(anchor)) {
   process.exit(1);
 }
 
+let libraryId: string | undefined;
 const circ = createCirculationDb(requireEnv("DATABASE_URL_CIRCULATION"), 2);
 try {
   const db = circ.db as unknown as Db;
   const summary = reset
     ? await resetDemo(db, { anchor })
     : await seedDemo(db, { anchor });
+  libraryId = summary.libraryId;
   console.log(
     `${reset ? "reset" : "seeded"} Central Library (anchor ${summary.anchor}):`,
   );
@@ -55,6 +58,10 @@ if (process.env.DATABASE_URL_DISCOVERY) {
         },
       });
     console.log(`  discovery: ${rows.length} works upserted`);
+    if (libraryId) {
+      const n = await seedDemoCollections(disc.db as never, libraryId);
+      console.log(`  discovery: ${n} collections`);
+    }
   } finally {
     await disc.pool.end();
   }

@@ -13,7 +13,7 @@ export function MemberHeader({
   current,
   memberName,
 }: {
-  current: "home" | "shelf" | "ask" | "book" | "privacy";
+  current: "home" | "shelf" | "ask" | "book" | "privacy" | "collections";
   memberName?: string;
 }) {
   return (
@@ -51,6 +51,13 @@ export function MemberHeader({
             className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
           >
             My shelf
+          </Link>
+          <Link
+            href="/collections"
+            aria-current={current === "collections" ? "page" : undefined}
+            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
+          >
+            Collections
           </Link>
           <Link
             href="/ask"
