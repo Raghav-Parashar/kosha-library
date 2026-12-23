@@ -7,7 +7,11 @@ import { SignOutButton } from "./SignOutButton";
  * Librarian chrome: the staff rooms behind the desk. Only rooms that exist are linked; the rest
  * of the desk (catalogue, members, holds, fines, reports, settings) joins as it is built.
  */
-export function StaffHeader({ current }: { current: "desk" }) {
+export function StaffHeader({
+  current,
+}: {
+  current: "desk" | "circulation" | "holds" | "fines";
+}) {
   const link =
     "inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]";
   return (
@@ -38,6 +42,13 @@ export function StaffHeader({ current }: { current: "desk" }) {
             className={link}
           >
             Desk
+          </Link>
+          <Link
+            href="/desk/circulation"
+            aria-current={current === "circulation" ? "page" : undefined}
+            className={link}
+          >
+            Circulation
           </Link>
           <Link href="/ask" className={link}>
             Ask Kosha

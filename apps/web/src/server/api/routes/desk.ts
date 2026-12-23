@@ -1,0 +1,98 @@
+// The circulation desk's scans (staff only): a member card, a copy barcode.
+import { createRoute, z } from "@hono/zod-openapi";
+import { deskCopy, deskMember } from "@kosha/core";
+import type { App } from "../context";
+import { rateLimit, requireActor, toJson } from "../guards";
+import { problemResponses, Uuid } from "../schemas";
+
+const security = [{ session: [] }];
+
+const DeskMember = z
+  .object({
+    id: Uuid,
+    displayName: z.string(),
+    cardNumber: z.string(),
+    memberType: z.string(),
+    activeLoans: z.number().int(),
+    overdueLoans: z.number().int(),
+    openHolds: z.number().int(),
+    openFinesPaise: z.number().int(),
+  })
+  .openapi("DeskMember");
+
+const DeskCopy = z
+  .object({
+    copyId: Uuid,
+    accessionNo: z.string(),
+    barcode: z.string(),
+    shelf: z.string(),
+    status: z.string(),
+    editionId: Uuid,
+    workId: z.string(),
+    title: z.string(),
+    authorLine: z.string(),
+    loan: z
+      .object({ id: Uuid, dueDate: z.string(), isOverdue: z.boolean() })
+      .nullable(),
+  })
+  .openapi("DeskCopy");
+
+export function registerDesk(app: App) {
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/desk/member",
+      tags: ["Desk"],
+      summary: "Staff: the member whose card was scanned",
+      security,
+      request: { query: z.object({ card: z.string().min(1).max(64) }) },
+      responses: {
+        200: {
+          description: "Member",
+          content: { "application/json": { schema: DeskMember } },
+        },
+        ...problemResponses(400, 401, 403, 404),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      await rateLimit(c, "read", actor.userId);
+      const r = await deskMember(
+        c.get("deps").db,
+        actor,
+        c.req.valid("query").card,
+        c.get("deps").now(),
+      );
+      return c.json(toJson(r) as never, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/desk/copy",
+      tags: ["Desk"],
+      summary: "Staff: the copy whose barcode or accession number was scanned",
+      security,
+      request: { query: z.object({ barcode: z.string().min(1).max(64) }) },
+      responses: {
+        200: {
+          description: "Copy",
+          content: { "application/json": { schema: DeskCopy } },
+        },
+        ...problemResponses(400, 401, 403, 404),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      await rateLimit(c, "read", actor.userId);
+      const r = await deskCopy(
+        c.get("deps").db,
+        actor,
+        c.req.valid("query").barcode,
+        c.get("deps").now(),
+      );
+      return c.json(toJson(r) as never, 200);
+    },
+  );
+}
