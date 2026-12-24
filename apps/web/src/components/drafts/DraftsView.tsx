@@ -15,6 +15,7 @@ import { prefersReducedMotion } from "@/design/animate";
 import { MOTION } from "@/design/motion";
 import { useRuledAlign } from "@/design/ruled";
 import type { DraftsData } from "@/server/drafts";
+import { MarcFiles } from "./MarcFiles";
 import { mainEntry, post } from "./shared";
 
 type Draft = DraftsData["drafts"][number];
@@ -118,6 +119,15 @@ export function DraftsView({ data }: { data: DraftsData }) {
             ))}
           </p>
         )}
+        <MarcFiles
+          onDrafts={(made, message) => {
+            const ids = new Set(made.map((d) => d.id));
+            setDrafts((all) => [...made, ...all.filter((d) => !ids.has(d.id))]);
+            if (made[0]) setAt(made[0].id);
+            setFiled(null);
+            setSaid(message);
+          }}
+        />
         <p className="sr-only" aria-live="polite">
           {said}
         </p>
@@ -354,7 +364,9 @@ function DraftCard({
           <div className="record-foot">
             {draft.source === "openlibrary"
               ? `Open Library${draft.lookupMs !== null ? ` · ${(draft.lookupMs / 1000).toFixed(1)} s` : ""}`
-              : "by hand"}
+              : draft.source === "marc"
+                ? "MARC import"
+                : "by hand"}
           </div>
           {state === "stamped" && (
             <div className="record-stamp">

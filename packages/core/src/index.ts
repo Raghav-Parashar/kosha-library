@@ -13,6 +13,12 @@ export * from "./fines";
 export * from "./history";
 export * from "./holds";
 export * from "./loans";
+export {
+  exportMarc,
+  importMarc,
+  MARC_MAX_BYTES,
+  type MarcImport,
+} from "./marc";
 export * from "./members";
 export * from "./pagination";
 export * from "./pickup";

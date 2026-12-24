@@ -1,7 +1,7 @@
 import { getWork } from "@kosha/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadDrafts } from "@/server/drafts";
-import { apiHarness } from "./harness";
+import { apiHarness, ORIGIN } from "./harness";
 
 let h: Awaited<ReturnType<typeof apiHarness>>;
 let lookups = 0;
@@ -86,5 +86,54 @@ describe("catalogue drafts API", () => {
     });
     expect(refused.status).toBe(403);
     expect(lookups).toBeGreaterThan(0);
+  });
+});
+
+describe("MARC files API", () => {
+  const url = `${ORIGIN}/api/v1/catalog/drafts/marc`;
+  const send = (
+    cookie: string,
+    body: Uint8Array<ArrayBuffer>,
+    key = "marc-1",
+  ) =>
+    h.app.request(url, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie, "idempotency-key": key },
+      body,
+    });
+
+  it("exports the catalogue to staff, and reading it back drafts nothing already held", async () => {
+    const { cookie } = await h.signIn("ravi");
+    const out = await h.app.request(`${ORIGIN}/api/v1/catalog/export.mrc`, {
+      headers: { cookie },
+    });
+    expect(out.status).toBe(200);
+    expect(out.headers.get("content-type")).toBe("application/marc");
+    const file = new Uint8Array(await out.arrayBuffer());
+    const one = file.slice(0, file.indexOf(0x1d) + 1);
+    const r = await send(cookie, one);
+    expect(r.status).toBe(201);
+    const body = await r.json();
+    expect(body.drafts).toEqual([]);
+    expect(body.skipped).toHaveLength(1);
+    const again = await send(cookie, one);
+    expect(again.headers.get("idempotent-replayed")).toBe("true");
+  });
+
+  it("refuses members, strangers, large files and files that aren't MARC", async () => {
+    const small = new Uint8Array(40);
+    const { cookie: member } = await h.signIn("aisha");
+    expect((await send(member, small)).status).toBe(403);
+    expect((await send("", small)).status).toBe(401);
+    for (const cookie of [member, ""]) {
+      const r = await h.app.request(`${ORIGIN}/api/v1/catalog/export.mrc`, {
+        headers: { cookie },
+      });
+      expect(r.status).toBe(cookie ? 403 : 401);
+    }
+    const { cookie } = await h.signIn("ravi");
+    expect((await send(cookie, small, "marc-2")).status).toBe(422);
+    const big = await send(cookie, new Uint8Array(1_000_001), "marc-3");
+    expect(big.status).toBe(422);
   });
 });

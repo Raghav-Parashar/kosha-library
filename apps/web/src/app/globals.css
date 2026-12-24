@@ -2790,13 +2790,49 @@ html.no-grain body::before {
   color: #f3ebdd;
   user-select: all;
 }
+.drafts-marc {
+  margin-top: 18px;
+  font: 14px / 1.5 var(--font-sans);
+  color: rgba(243, 235, 221, 0.8);
+}
+.drafts-marc h2 {
+  margin: 0 0 4px;
+  font: 600 13px var(--font-mono);
+  color: var(--marigold);
+}
+.drafts-marc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.drafts-marc a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: #f3ebdd;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.drafts-marc p {
+  margin: 8px 0 0;
+}
+.drafts-marc ul {
+  max-height: 180px;
+  margin: 4px 0 0;
+  padding: 0 0 0 18px;
+  overflow: auto;
+  font-size: 13px;
+}
 .drafts-count {
   margin-top: 22px;
   font: 13px var(--font-mono);
   color: rgba(243, 235, 221, 0.8);
 }
 .drafts-list {
+  max-height: 50vh;
   margin: 8px 0 0;
+  overflow: auto;
   padding: 0;
   list-style: none;
 }

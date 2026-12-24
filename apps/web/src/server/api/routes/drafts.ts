@@ -1,10 +1,15 @@
 // Catalogue drafts (staff): ISBN in, a draft out; file it into editions and copies, or set it aside.
+import { createHash } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   createDraft,
+  DomainError,
   discardDraft,
+  exportMarc,
   fileDraft,
+  importMarc,
   listDrafts,
+  MARC_MAX_BYTES,
   requireStaff,
 } from "@kosha/core";
 import type { App } from "../context";
@@ -100,6 +105,46 @@ export function registerDrafts(app: App) {
       );
     },
   );
+
+  // The body is a file, not JSON, so it is read and checked here rather than by a schema.
+  app.post("/catalog/drafts/marc", async (c) => {
+    const actor = requireActor(c);
+    requireStaff(actor);
+    // Refuse a declared size before reading; importMarc checks the real one.
+    if (Number(c.req.header("content-length") ?? 0) > MARC_MAX_BYTES)
+      throw new DomainError(
+        "validation_failed",
+        "Choose a MARC file of up to 1 MB.",
+      );
+    await guardWrite(c, actor);
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    return idempotent(
+      c,
+      actor,
+      { required: false, body: { sha256 } },
+      async () => ({
+        status: 201,
+        body: toJson(
+          await importMarc(c.get("deps").db, actor, {
+            bytes,
+            now: c.get("deps").now(),
+          }),
+        ),
+      }),
+    );
+  });
+
+  app.get("/catalog/export.mrc", async (c) => {
+    const actor = requireActor(c);
+    requireStaff(actor);
+    await rateLimit(c, "write", actor.userId);
+    const { bytes } = await exportMarc(c.get("deps").db, actor);
+    return c.body(bytes, 200, {
+      "content-type": "application/marc",
+      "content-disposition": 'attachment; filename="kosha-catalogue.mrc"',
+    });
+  });
 
   app.openapi(
     createRoute({

@@ -26,6 +26,8 @@ The step drafts that ISBN (a real Open Library lookup), stubs the filing call, a
 
 The `phone-desk` step does the same with Aisha's card (`ean-y4m.py CL-S-24-0142 /tmp/card.y4m`, `PERSONA=ravi`); its loan call is stubbed.
 
+The `marc` step (`PERSONA=ravi`) shows a MARC import with a stubbed reply, and a Book page with an imported description.
+
 ## Several at once, and WebGL
 
 Runs with different `PORT`s can go side by side. `walk` needs software WebGL, and takes one size with `WIDTH`:

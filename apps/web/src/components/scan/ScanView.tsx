@@ -476,7 +476,9 @@ function ScanSheet({
   const head =
     draft.source === "openlibrary"
       ? `Draft ready${draft.lookupMs !== null ? ` · ${(draft.lookupMs / 1000).toFixed(1)} s` : ""} · Open Library`
-      : "Nothing found · fill in by hand";
+      : draft.source === "marc"
+        ? "Draft ready · MARC import"
+        : "Nothing found · fill in by hand";
   return (
     <section
       ref={el}

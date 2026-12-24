@@ -24,3 +24,5 @@ pnpm db:up
 ```
 
 Then set the database URLs in `apps/web/.env.local` (see docs/backend.md) and run `pnpm db:migrate && pnpm db:seed`. Tests need no server: `pnpm test` uses PGlite.
+
+To fill the discovery database with Open Library facts, run `pnpm pipeline:import` (about seven minutes, one request a second). Semantic search, email notices and shared rate limits are off until their free-tier keys are set; docs/backend.md says which.

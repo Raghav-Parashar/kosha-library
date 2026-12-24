@@ -331,7 +331,7 @@ export const catalogDraft = pgTable(
     libraryId: libraryId(),
     isbn13: text("isbn13").notNull(),
     status: catalogDraftStatus("status").notNull().default("draft"),
-    /** Where the record came from: openlibrary, manual. */
+    /** Where the record came from: openlibrary, marc, manual. */
     source: text("source").notNull(),
     fields: jsonb("fields").notNull(),
     estimated: text("estimated").array().notNull().default(sql`'{}'::text[]`),

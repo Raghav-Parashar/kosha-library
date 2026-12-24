@@ -66,6 +66,8 @@ export interface LookupResult {
   coverId?: number | null;
   olWorkId?: string | null;
   olEditionId?: string | null;
+  /** A class someone already assigned (MARC 082). Without one, Kosha estimates it. */
+  callNumberClass?: string | null;
 }
 
 export type IsbnLookup = (isbn13: string) => Promise<LookupResult | null>;
@@ -143,7 +145,9 @@ function fieldsFrom(found: LookupResult | null): {
     .map((s) => cleanText(s, 80))
     .filter(Boolean)
     .slice(0, 8);
-  const call = estimateCallNumber(subjects, authors);
+  const guess = estimateCallNumber(subjects, authors);
+  const given = cleanText(found?.callNumberClass, 24) || null;
+  const call = { ...guess, callNumberClass: given ?? guess.callNumberClass };
   const year = Number.isInteger(found?.year) ? (found?.year as number) : null;
   const pages = Number.isInteger(found?.pages)
     ? (found?.pages as number)
@@ -169,7 +173,7 @@ function fieldsFrom(found: LookupResult | null): {
       : null,
   };
   const estimated = [
-    ...(call.callNumberClass ? ["callNumberClass"] : []),
+    ...(call.callNumberClass && !given ? ["callNumberClass"] : []),
     ...(call.callNumberCutter ? ["callNumberCutter"] : []),
   ];
   return { fields, estimated };
@@ -216,7 +220,8 @@ export async function listDrafts(db: Db, actor: Actor): Promise<DraftView[]> {
       ),
     )
     .orderBy(desc(catalogDraft.createdAt), desc(catalogDraft.id))
-    .limit(50);
+    // Room for a whole MARC import (100 records) on top of what was waiting.
+    .limit(200);
   return rows.map(view);
 }
 
@@ -228,7 +233,13 @@ export async function listDrafts(db: Db, actor: Actor): Promise<DraftView[]> {
 export async function createDraft(
   db: Db,
   actor: Actor,
-  input: { isbn: string; lookup: IsbnLookup; now?: Date },
+  input: {
+    isbn: string;
+    lookup: IsbnLookup;
+    /** Where the lookup's answer comes from, recorded on the draft. */
+    source?: "openlibrary" | "marc";
+    now?: Date;
+  },
 ): Promise<DraftView> {
   requireStaff(actor);
   const isbn13 = toIsbn13(input.isbn);
@@ -282,7 +293,7 @@ export async function createDraft(
       .values({
         libraryId: actor.libraryId,
         isbn13,
-        source: found?.title ? "openlibrary" : "manual",
+        source: found?.title ? (input.source ?? "openlibrary") : "manual",
         fields,
         estimated,
         lookupMs,
