@@ -291,6 +291,7 @@ export function motionCssVars(): Record<string, string> {
     "--mark-pages-delay": `${MOTION.mark.pages.delay}ms`,
     "--mark-ribbon-ms": `${MOTION.mark.ribbon.duration}ms`,
     "--mark-ribbon-delay": `${MOTION.mark.ribbon.delay}ms`,
+    "--scanv-ms": `${MOTION.enter.scanv.duration}ms`,
     "--card-lift": `${MOTION.enquiry.lift.y}px`,
     "--card-lift-ms": `${MOTION.enquiry.lift.duration}ms`,
     "--spine-tilt-ms": `${MOTION.spine.tilt.duration}ms`,

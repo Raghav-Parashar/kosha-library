@@ -12,13 +12,14 @@ const base = process.argv[3] ?? "http://localhost:3002";
 const only = process.env.ONLY?.split(",").filter(Boolean) ?? ["rooms"];
 const persona = process.env.PERSONA ?? "aisha";
 mkdirSync(out, { recursive: true });
-const port = 9333;
+// Give each run its own PORT to take several sets of screenshots at once.
+const port = Number(process.env.PORT ?? 9333);
 const chrome = spawn(
   "google-chrome",
   [
     "--headless=new",
     `--remote-debugging-port=${port}`,
-    `--user-data-dir=${join(tmpdir(), "kosha-shoot-profile")}`,
+    `--user-data-dir=${join(tmpdir(), `kosha-shoot-profile-${port}`)}`,
     "--no-first-run",
     "--hide-scrollbars",
     // e.g. a fake camera: CHROME_FLAGS="--use-fake-ui-for-media-stream --use-fake-device-for-media-stream --use-file-for-fake-video-capture=/path/to.y4m"

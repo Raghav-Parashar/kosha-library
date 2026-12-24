@@ -6,7 +6,6 @@ import {
   type CSSProperties,
   type FormEvent,
   type PointerEvent,
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -17,15 +16,9 @@ import { Stamp } from "@/components/paper/Stamp";
 import { prefersReducedMotion } from "@/design/animate";
 import { MOTION } from "@/design/motion";
 import type { DraftsData } from "@/server/drafts";
-import {
-  CAMERA_PROBLEM,
-  type CameraProblem,
-  type Detector,
-  makeDetector,
-  openCamera,
-  stopStream,
-} from "./camera";
-import { booklandIsbn, makeLock } from "./isbn";
+import { CAMERA_PROBLEM } from "./camera";
+import { booklandIsbn } from "./isbn";
+import { useBarcodeCamera } from "./useBarcodeCamera";
 
 type Draft = DraftsData["drafts"][number];
 type Filed = {
@@ -33,11 +26,10 @@ type Filed = {
   title: string;
   copies: { accessionNo: string; shelf: string }[];
 };
-type Camera = "off" | "starting" | "live" | CameraProblem;
 
-const READ_EVERY_MS = 150;
-/** After a sheet closes, the book just handled is ignored until no barcode is seen for this long. */
-const AWAY_MS = 900;
+const ISBN_FORMATS = ["ean_13"];
+const pickIsbn = (codes: string[]) =>
+  codes.map(booklandIsbn).find((c) => c !== null) ?? null;
 const E = MOTION.enter;
 const I = MOTION.interactions;
 
@@ -51,7 +43,6 @@ const I = MOTION.interactions;
 export function ScanView({ data }: { data: DraftsData }) {
   const [queue, setQueue] = useState<Draft[]>(data.drafts);
   const [sheet, setSheet] = useState<Draft | null>(data.drafts[0] ?? null);
-  const [camera, setCamera] = useState<Camera>("off");
   const [locked, setLocked] = useState<string | null>(null);
   const [drafting, setDrafting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -61,14 +52,25 @@ export function ScanView({ data }: { data: DraftsData }) {
   const [entered, setEntered] = useState(false);
 
   const video = useRef<HTMLVideoElement>(null);
-  const stream = useRef<MediaStream | null>(null);
-  const detector = useRef<Detector | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLElement>(null);
   const typed = useRef<HTMLInputElement>(null);
-  const busy = useRef(false);
-  const handled = useRef<string | null>(null);
-  busy.current = drafting || sheet !== null;
+
+  const {
+    camera,
+    start,
+    stop: stopCamera,
+  } = useBarcodeCamera({
+    video,
+    formats: ISBN_FORMATS,
+    pick: pickIsbn,
+    paused: drafting || sheet !== null,
+    onRead: (isbn) => {
+      setLocked(isbn);
+      flash(frame.current);
+      void draft(isbn);
+    },
+  });
 
   // Enter: the scan line sweeps three times; a draft already waiting slides up after it.
   useEffect(() => {
@@ -95,25 +97,7 @@ export function ScanView({ data }: { data: DraftsData }) {
     return () => a?.cancel();
   }, [camera, sheet, drafting]);
 
-  const stopCamera = useCallback(() => {
-    stopStream(stream.current);
-    stream.current = null;
-    if (video.current) video.current.srcObject = null;
-    setCamera("off");
-  }, []);
-
-  useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState === "hidden") stopCamera();
-    };
-    document.addEventListener("visibilitychange", onHide);
-    return () => {
-      document.removeEventListener("visibilitychange", onHide);
-      stopStream(stream.current);
-    };
-  }, [stopCamera]);
-
-  const draft = useCallback(async (isbn: string) => {
+  async function draft(isbn: string) {
     setDrafting(true);
     setProblem(null);
     setFiled(null);
@@ -135,67 +119,11 @@ export function ScanView({ data }: { data: DraftsData }) {
         ? "Open Library had nothing for that ISBN. Fill the card in by hand."
         : `Draft ready: ${r.body.fields.title}. Check the dotted fields, then approve and add.`,
     );
-  }, []);
-
-  // The read loop: a frame every READ_EVERY_MS while nothing else is happening.
-  useEffect(() => {
-    if (camera !== "live") return;
-    let stop = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const lock = makeLock();
-    let emptyFor = 0;
-    const tick = async () => {
-      if (stop) return;
-      const v = video.current;
-      const d = detector.current;
-      if (!busy.current && v && d && v.readyState >= 2) {
-        try {
-          const codes = await d.detect(v);
-          const isbn =
-            codes.map((c) => booklandIsbn(c.rawValue)).find(Boolean) ?? null;
-          emptyFor = isbn ? 0 : emptyFor + READ_EVERY_MS;
-          if (emptyFor >= AWAY_MS) handled.current = null;
-          const got = lock(isbn === handled.current ? null : isbn);
-          if (got && !busy.current && !stop) {
-            setLocked(got);
-            flash(frame.current);
-            navigator.vibrate?.(30);
-            void draft(got);
-          }
-        } catch {
-          // a frame that can't be read is skipped
-        }
-      }
-      timer = setTimeout(() => void tick(), READ_EVERY_MS);
-    };
-    void tick();
-    return () => {
-      stop = true;
-      clearTimeout(timer);
-    };
-  }, [camera, draft]);
+  }
 
   async function startCamera() {
-    if (camera === "starting" || camera === "live") return;
-    setCamera("starting");
     setProblem(null);
-    const [cam, det] = await Promise.all([
-      openCamera(),
-      makeDetector().catch(() => null),
-    ]);
-    if (!cam.ok) return setCamera(cam.problem);
-    if (!det) {
-      stopStream(cam.stream);
-      return setCamera("failed");
-    }
-    detector.current = det;
-    stream.current = cam.stream;
-    if (video.current) {
-      video.current.srcObject = cam.stream;
-      await video.current.play().catch(() => undefined);
-    }
-    setCamera("live");
-    setSaid("Camera on. Hold the barcode inside the frame.");
+    if (await start()) setSaid("Camera on. Hold the barcode inside the frame.");
   }
 
   function typedScan(e: FormEvent<HTMLFormElement>) {
@@ -210,7 +138,6 @@ export function ScanView({ data }: { data: DraftsData }) {
 
   function closeSheet(next: Filed | null, message: string) {
     const gone = sheet?.id;
-    handled.current = sheet?.isbn13 ?? null;
     const rest = queue.filter((d) => d.id !== gone);
     setQueue(rest);
     setSheet(null);
@@ -372,7 +299,6 @@ export function ScanView({ data }: { data: DraftsData }) {
             }
             onAside={() => closeSheet(null, "Draft set aside.")}
             onLater={() => {
-              handled.current = sheet.isbn13;
               setSheet(null);
               setLocked(null);
               setSaid("Draft kept for later.");

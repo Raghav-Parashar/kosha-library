@@ -13,7 +13,13 @@ export function MemberHeader({
   current,
   memberName,
 }: {
-  current: "home" | "shelf" | "ask" | "book" | "privacy" | "collections";
+  current:
+    | "home"
+    | "shelf"
+    | "ask"
+    | "book"
+    | "privacy"
+    | "collections";
   memberName?: string;
 }) {
   return (
@@ -24,7 +30,7 @@ export function MemberHeader({
       <div className="mx-auto flex h-full max-w-[1320px] items-center gap-2 px-[max(5vw,16px)] sm:gap-5">
         <Link
           href="/"
-          className="text-ink no-underline"
+          className="shrink-0 text-ink no-underline"
           aria-label="Kosha Library, back to the cover"
         >
           <KoshaLockup
@@ -75,7 +81,7 @@ export function MemberHeader({
           </Link>
         </nav>
         <ScrollCurrentIntoView selector=".staff-nav" />
-        <div className="ml-auto flex items-center gap-2 sm:gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           {memberName && (
             <span className="hidden text-[14px] text-ink-2 sm:inline">
               {memberName}

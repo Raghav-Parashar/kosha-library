@@ -22,12 +22,13 @@ export default function AskPage({
   return (
     <Room
       id="search"
+      phone="p-ask"
       className="relative min-h-svh bg-room-bg"
       style={{ "--header-h": `${HEADER_H}px` } as CSSProperties}
     >
       <MemberHeader current="ask" />
-      <main className="mx-auto max-w-[1320px] px-[max(5vw,16px)] py-[clamp(28px,5vw,64px)]">
-        <div className="mb-3 flex items-baseline gap-2.5 font-mono text-[13px] text-room-text-2">
+      <main className="mx-auto max-w-[1320px] px-[max(5vw,16px)] py-[clamp(28px,5vw,64px)] max-sm:pt-4">
+        <div className="mb-3 flex max-sm:hidden items-baseline gap-2.5 font-mono text-[13px] text-room-text-2">
           search and ask{" "}
           <b className="deva font-normal text-[18px] text-room-text">पूछिए</b>
           <span
@@ -35,8 +36,9 @@ export default function AskPage({
             className="h-0.5 w-[46px] self-center bg-gilt"
           />
         </div>
-        <h1 className="mb-6 font-display text-[clamp(36px,5vw,60px)] text-room-text leading-[1.06]">
-          The enquiry desk
+        <h1 className="mb-6 font-display text-[clamp(36px,5vw,60px)] text-room-text leading-[1.06] max-sm:mb-2 max-sm:text-[26px]">
+          <span className="max-sm:hidden">The enquiry desk</span>
+          <span className="sm:hidden">Ask Kosha</span>
         </h1>
         <Suspense fallback={<DeskSkeleton />}>
           <AskContent searchParams={searchParams} />

@@ -32,6 +32,8 @@ type Slip = {
  * My shelf (DESIGN.md §4, "Card pockets"): every loan is a date slip in a kraft pocket, holds are
  * reserve slips, and the reading log (only if the member keeps history) is a ruled page. Slips rise
  * out of their pockets on entry and lift on hover; Renew stamps the new date on the next ruled line.
+ * On a phone a ready hold comes first, as a cloth card with its ribbon, and the pockets stack as you
+ * scroll, each leaving its slip's heading in view.
  */
 export function ShelfView({ data }: { data: ShelfData }) {
   const today = localDate(data.now, data.timezone);
@@ -160,6 +162,33 @@ export function ShelfView({ data }: { data: ShelfData }) {
         {said}
       </p>
 
+      {ready.length > 0 && (
+        <ul className="ready-cards" aria-label="Ready for pickup">
+          {ready.map((h) => (
+            <li key={h.id} className="cloth ready-card" data-enter="rise">
+              <div className="pocket-kicker">Ready for pickup</div>
+              <Link
+                href={bookHref(h.workId)}
+                onClick={(e) => rememberOpener(e.currentTarget)}
+                className="pocket-title"
+              >
+                {h.title}
+              </Link>
+              <div className="ready-card-where">
+                Shelf {h.pickupShelf ?? "at the desk"}
+                {h.readyUntil &&
+                  ` · until ${shortDay(h.readyUntil, data.timezone)}`}
+              </div>
+              <i
+                className="ready-ribbon"
+                data-drop={ribbon || undefined}
+                aria-hidden="true"
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+
       <section aria-labelledby="shelf-loans">
         <h2 id="shelf-loans" className="shelf-h">
           On loan
@@ -171,9 +200,10 @@ export function ShelfView({ data }: { data: ShelfData }) {
         ) : (
           <>
             <ul className="pockets">
-              {data.loans.map((l) => (
+              {data.loans.map((l, i) => (
                 <LoanPocket
                   key={l.id}
+                  at={i}
                   loan={l}
                   slip={slips[l.id] as Slip}
                   today={today}
@@ -204,7 +234,13 @@ export function ShelfView({ data }: { data: ShelfData }) {
         )}
       </section>
 
-      <section aria-labelledby="shelf-holds" className="mt-14">
+      <section
+        aria-labelledby="shelf-holds"
+        className="mt-14"
+        data-only-ready={
+          (ready.length > 0 && waiting.length === 0) || undefined
+        }
+      >
         <h2 id="shelf-holds" className="shelf-h">
           Holds
         </h2>
@@ -215,7 +251,7 @@ export function ShelfView({ data }: { data: ShelfData }) {
           </p>
         ) : (
           <ul className="pockets">
-            {holds.map((h) =>
+            {[...ready, ...waiting].map((h) =>
               h.status === "ready" ? (
                 <ReadyPocket
                   key={h.id}
@@ -226,6 +262,7 @@ export function ShelfView({ data }: { data: ShelfData }) {
               ) : (
                 <ReservePocket
                   key={h.id}
+                  at={waiting.indexOf(h)}
                   hold={h}
                   onCancelled={() => {
                     setHolds((all) => all.filter((x) => x.id !== h.id));
@@ -249,11 +286,14 @@ export function ShelfView({ data }: { data: ShelfData }) {
 }
 
 function LoanPocket({
+  at,
   loan,
   slip,
   today,
   onRenew,
 }: {
+  /** Place in the phone's stack of pockets. */
+  at: number;
   loan: ShelfLoan;
   slip: Slip;
   today: string;
@@ -269,7 +309,7 @@ function LoanPocket({
       : `due ${dayMonth(slip.dueDate)}`;
   const tone = slip.renewed ? "renewed" : note.tone;
   return (
-    <li className="pocket">
+    <li className="pocket" style={{ "--i": at } as CSSProperties}>
       <div className="pocket-slip" data-enter="slipup">
         <DateSlip
           heading={`DATE DUE · ${loan.title.toUpperCase()}`}
@@ -359,9 +399,11 @@ function ReadyPocket({
 }
 
 function ReservePocket({
+  at,
   hold,
   onCancelled,
 }: {
+  at: number;
   hold: ShelfHold;
   onCancelled: () => void;
 }) {
@@ -425,7 +467,12 @@ function ReservePocket({
       ? `${ordinalWord(hold.position)} in line`
       : "in line";
   return (
-    <li ref={li} className="pocket" data-kind="reserve">
+    <li
+      ref={li}
+      className="pocket"
+      data-kind="reserve"
+      style={{ "--i": at } as CSSProperties}
+    >
       <div className="pocket-slip" data-enter="slipup">
         <DateSlip
           heading={`RESERVE SLIP · ${hold.title.toUpperCase()}`}

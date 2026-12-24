@@ -280,6 +280,16 @@ export function luma(hex: string): number {
   );
 }
 
+/** The palette a room takes on a phone; globals.css swaps it in at phone width. */
+export function phoneRoomStyle(id: RoomId): CSSProperties {
+  return Object.fromEntries(
+    Object.entries(roomStyle(id)).map(([k, v]) => [
+      k.replace("--room-", "--phone-"),
+      v,
+    ]),
+  );
+}
+
 /** CSS custom properties that put a subtree into a room. */
 export function roomStyle(id: RoomId): CSSProperties {
   const r = getRoom(id);

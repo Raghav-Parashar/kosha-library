@@ -15,7 +15,7 @@ Note: steps that click Order, Mark collected, Collect, Waive or Delete write to 
 
 ## Fake camera (Scan to catalogue)
 
-Headless Chrome has no camera. Give it a video of an ISBN barcode, then run the `scan` step:
+Headless Chrome has no camera. Give it a video of a barcode (13 digits make an EAN-13, anything else a Code 128), then run the `scan` step:
 
 ```bash
 python3 tools/shoot/ean-y4m.py 9781612680194 /tmp/isbn.y4m
@@ -23,3 +23,13 @@ CHROME_FLAGS="--use-fake-ui-for-media-stream --use-fake-device-for-media-stream 
 ```
 
 The step drafts that ISBN (a real Open Library lookup), stubs the filing call, and discards the draft, so the database gains only discarded draft rows. It stops with an error if a draft for that ISBN is already waiting.
+
+The `phone-desk` step does the same with Aisha's card (`ean-y4m.py CL-S-24-0142 /tmp/card.y4m`, `PERSONA=ravi`); its loan call is stubbed.
+
+## Several at once, and WebGL
+
+Runs with different `PORT`s can go side by side. `walk` needs software WebGL, and takes one size with `WIDTH`:
+
+```bash
+CHROME_FLAGS="--use-angle=swiftshader --enable-unsafe-swiftshader" ONLY=walk WIDTH=390 PORT=9342 node tools/shoot/shoot.mjs docs/screenshots/check
+```
