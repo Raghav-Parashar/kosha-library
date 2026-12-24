@@ -24,7 +24,6 @@ import { type Db, inTransaction } from "../context";
 import {
   addDays,
   type Calendar,
-  daysBetween,
   dueDateFor,
   endOfLocalDay,
   type LocalDate,
@@ -38,7 +37,7 @@ import {
   shelfFor,
 } from "./catalogue";
 
-/** The demo's "today". Dates in the seed are relative to it; pass another anchor to shift them all. */
+/** The demo's "today". Loans, holds and fines are dated from it; holidays keep their real dates. */
 export const DEMO_ANCHOR: LocalDate = "2026-12-09";
 export const DEMO_LIBRARY_SLUG = "central";
 export const DEMO_TIMEZONE = "Asia/Kolkata";
@@ -106,18 +105,38 @@ const POLICIES: Omit<Policy, never>[] = [
 ];
 
 /** Closed days relative to the default anchor: Christmas, the winter break, New Year, Republic Day. */
-const CLOSED: [LocalDate, string][] = [
-  ["2026-11-24", "Guru Nanak Jayanti"],
-  ["2026-12-25", "Christmas"],
-  ["2026-12-26", "Winter break"],
-  ["2026-12-27", "Winter break"],
-  ["2026-12-28", "Winter break"],
-  ["2026-12-29", "Winter break"],
-  ["2026-12-30", "Winter break"],
-  ["2026-12-31", "Winter break"],
-  ["2027-01-01", "New Year's Day"],
-  ["2027-01-26", "Republic Day"],
+/** Holidays that fall on the same date every year. */
+const YEARLY_CLOSED: [monthDay: string, reason: string][] = [
+  ["01-01", "New Year's Day"],
+  ["01-26", "Republic Day"],
+  ["08-15", "Independence Day"],
+  ["10-02", "Gandhi Jayanti"],
+  ["12-25", "Christmas"],
+  ["12-26", "Winter break"],
+  ["12-27", "Winter break"],
+  ["12-28", "Winter break"],
+  ["12-29", "Winter break"],
+  ["12-30", "Winter break"],
+  ["12-31", "Winter break"],
 ];
+/** Festivals that move with the moon: only dates we know, never worked out. */
+const MOVING_CLOSED: [LocalDate, string][] = [
+  ["2026-11-24", "Guru Nanak Jayanti"],
+];
+
+/** Closed days for the years around the anchor. Holidays keep their real dates; only loans move. */
+function closedDaysAround(anchor: LocalDate): [LocalDate, string][] {
+  const year = Number(anchor.slice(0, 4));
+  return [
+    ...[year - 1, year, year + 1].flatMap((y) =>
+      YEARLY_CLOSED.map(([d, reason]): [LocalDate, string] => [
+        `${y}-${d}`,
+        reason,
+      ]),
+    ),
+    ...MOVING_CLOSED,
+  ].sort(([a], [b]) => a.localeCompare(b));
+}
 
 const OTHER_MEMBERS: [name: string, type: "student" | "faculty"][] = [
   ["Arjun M.", "student"],
@@ -211,7 +230,6 @@ export async function seedDemo(
   opts: SeedOptions = {},
 ): Promise<SeedSummary> {
   const anchor = opts.anchor ?? DEMO_ANCHOR;
-  const shift = daysBetween(DEMO_ANCHOR, anchor);
   const tz = DEMO_TIMEZONE;
   const day = (offset: number) => addDays(anchor, offset);
   /** An instant `offset` days from the anchor at hh:mm local time. */
@@ -222,14 +240,20 @@ export async function seedDemo(
   const rand = prng(20261209);
 
   const libraryId = stableId("library", DEMO_LIBRARY_SLUG);
+  const closedDays = closedDaysAround(anchor);
   const calendar: Calendar = {
     timeZone: tz,
-    closed: new Set(CLOSED.map(([d]) => addDays(d, shift))),
+    closed: new Set(closedDays.map(([d]) => d)),
   };
   const policyOf = (t: Policy["memberType"]) =>
     POLICIES.find((p) => p.memberType === t) as Policy;
 
-  // Members
+  // Members. They joined before the demo's story starts: students in the year on their card.
+  const joinedAt = (type: Policy["memberType"], i: number) =>
+    startOfLocalDay(
+      addDays(type === "student" ? "2024-08-05" : "2022-07-04", i % 12),
+      tz,
+    );
   const members: (typeof member.$inferInsert & {
     id: string;
     memberType: Policy["memberType"];
@@ -252,6 +276,7 @@ export async function seedDemo(
       historyOptIn: p.historyOptIn,
       endpaperSeed: key === "aisha" ? 142 : 7,
       demoPersona: key,
+      createdAt: joinedAt(p.memberType, key === "aisha" ? 0 : 1),
     });
   }
   OTHER_MEMBERS.forEach(([name, type], i) => {
@@ -266,6 +291,7 @@ export async function seedDemo(
       memberType: type,
       historyOptIn: i % 3 === 0,
       endpaperSeed: 1000 + i,
+      createdAt: joinedAt(type, i),
     });
   });
   const aisha = personaIds.aisha.memberId;
@@ -631,13 +657,9 @@ export async function seedDemo(
         libraryId,
       })),
     );
-    await tx.insert(closedDay).values(
-      CLOSED.map(([d, reason]) => ({
-        libraryId,
-        day: addDays(d, shift),
-        reason,
-      })),
-    );
+    await tx
+      .insert(closedDay)
+      .values(closedDays.map(([day, reason]) => ({ libraryId, day, reason })));
     for (const p of Object.values(PERSONAS)) {
       await tx
         .insert(user)
