@@ -517,25 +517,26 @@ describe("runLibrarian", () => {
     expect(breaker.canTry("groq")).toBe(false);
   });
 
-  it.each([
-    429, 503, 401, 403,
-  ])("pauses a provider at once on a %i", async (status) => {
-    const { tools } = fakeTools();
-    const breaker = new CircuitBreaker();
-    const { model } = scriptedModel([], {
-      throwOnCall: apiError(status, "provider fault"),
-    });
-    const ev = await collect(
-      runLibrarian({
-        providers: [{ name: "groq", model }],
-        breaker,
-        tools,
-        message: "Do you have Godaan?",
-      }),
-    );
-    expect(done(ev)).toEqual({ type: "done", source: "template" });
-    expect(breaker.canTry("groq")).toBe(false);
-  });
+  it.each([429, 503, 401, 403])(
+    "pauses a provider at once on a %i",
+    async (status) => {
+      const { tools } = fakeTools();
+      const breaker = new CircuitBreaker();
+      const { model } = scriptedModel([], {
+        throwOnCall: apiError(status, "provider fault"),
+      });
+      const ev = await collect(
+        runLibrarian({
+          providers: [{ name: "groq", model }],
+          breaker,
+          tools,
+          message: "Do you have Godaan?",
+        }),
+      );
+      expect(done(ev)).toEqual({ type: "done", source: "template" });
+      expect(breaker.canTry("groq")).toBe(false);
+    },
+  );
 
   it("pauses a provider at once on a network error", async () => {
     const { tools } = fakeTools();
@@ -1318,18 +1319,21 @@ describe("dates (L1, L2)", () => {
     ["15 Dec 2027", "is anything due 15 Dec?"],
     ["15 Dec", "is anything due 15 Dec 2026?"],
     ["15 Dec 2027", "is anything due 15 Dec 2026?"],
-  ])("replaces %j when the member wrote %j: echoes must be exact", async (said, asked) => {
-    const ev = await modelTurn(
-      [
-        { tools: [{ name: "my_loans", input: {} }] },
-        {
-          text: `Nothing is due ${said}. [[work:kosha:clean-code]] is due 13 Dec.`,
-        },
-      ],
-      asked,
-    );
-    expect(done(ev)).toEqual({ type: "done", source: "template" });
-  });
+  ])(
+    "replaces %j when the member wrote %j: echoes must be exact",
+    async (said, asked) => {
+      const ev = await modelTurn(
+        [
+          { tools: [{ name: "my_loans", input: {} }] },
+          {
+            text: `Nothing is due ${said}. [[work:kosha:clean-code]] is due 13 Dec.`,
+          },
+        ],
+        asked,
+      );
+      expect(done(ev)).toEqual({ type: "done", source: "template" });
+    },
+  );
 
   it("keeps a member's dated echo with the same year", async () => {
     const ev = await modelTurn(

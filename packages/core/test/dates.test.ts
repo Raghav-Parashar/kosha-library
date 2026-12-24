@@ -131,7 +131,10 @@ describe("open days late", () => {
     [december, "2026-12-23", "2026-12-24", 1],
     [december, "2026-12-23", "2027-01-02", 2], // 24 Dec and 2 Jan; the break doesn't count
     [december, "2026-12-24", "2026-12-31", 0],
-  ] as const)("%#: due %s, returned %s → %i late", (cal, due, returned, late) => {
-    expect(openDaysLate(cal, due, returned)).toBe(late);
-  });
+  ] as const)(
+    "%#: due %s, returned %s → %i late",
+    (cal, due, returned, late) => {
+      expect(openDaysLate(cal, due, returned)).toBe(late);
+    },
+  );
 });

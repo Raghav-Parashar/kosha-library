@@ -190,35 +190,33 @@ describe("demo seed", () => {
   });
 
   // The hosted demo can be reset to today's date, whatever today is.
-  it.each([
-    "2026-12-24",
-    "2026-12-28",
-    "2027-01-02",
-    "2027-08-14",
-  ])("tells the same story on %s, with holidays on their real dates", async (anchor) => {
-    await resetDemo(t.db, { anchor });
-    const now = new Date(
-      startOfLocalDay(anchor, DEMO_TIMEZONE).getTime() + 10 * 3_600_000,
-    );
-    const closed = new Map(
-      (await t.db.select().from(closedDay)).map((c) => [c.day, c.reason]),
-    );
-    expect(closed.get(`${anchor.slice(0, 4)}-12-25`)).toBe("Christmas");
-    expect(closed.get("2027-01-26")).toBe("Republic Day");
+  it.each(["2026-12-24", "2026-12-28", "2027-01-02", "2027-08-14"])(
+    "tells the same story on %s, with holidays on their real dates",
+    async (anchor) => {
+      await resetDemo(t.db, { anchor });
+      const now = new Date(
+        startOfLocalDay(anchor, DEMO_TIMEZONE).getTime() + 10 * 3_600_000,
+      );
+      const closed = new Map(
+        (await t.db.select().from(closedDay)).map((c) => [c.day, c.reason]),
+      );
+      expect(closed.get(`${anchor.slice(0, 4)}-12-25`)).toBe("Christmas");
+      expect(closed.get("2027-01-26")).toBe("Republic Day");
 
-    const loans = await listLoans(t.db, t.aisha, { now });
-    expect(loans.items.map((l) => l.edition.title).sort()).toEqual([
-      "Clean Code",
-      "Godaan",
-    ]);
-    for (const l of loans.items) {
-      expect(l.isOverdue).toBe(false);
-      expect(closed.has(l.dueDate)).toBe(false);
-    }
-    const holds = await listHolds(t.db, t.aisha, { now });
-    expect(holds.items[0]?.status).toBe("ready");
-    expect((holds.items[0]?.readyUntil as Date) > now).toBe(true);
-  });
+      const loans = await listLoans(t.db, t.aisha, { now });
+      expect(loans.items.map((l) => l.edition.title).sort()).toEqual([
+        "Clean Code",
+        "Godaan",
+      ]);
+      for (const l of loans.items) {
+        expect(l.isOverdue).toBe(false);
+        expect(closed.has(l.dueDate)).toBe(false);
+      }
+      const holds = await listHolds(t.db, t.aisha, { now });
+      expect(holds.items[0]?.status).toBe("ready");
+      expect((holds.items[0]?.readyUntil as Date) > now).toBe(true);
+    },
+  );
 
   it("refuses to seed twice", async () => {
     await expect(seedDemo(t.db)).rejects.toThrow(/already exists/);

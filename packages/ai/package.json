@@ -18,9 +18,9 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.119",
-    "@ai-sdk/groq": "4.0.94",
-    "ai": "7.1.4",
+    "@ai-sdk/anthropic": "4.0.126",
+    "@ai-sdk/groq": "4.0.100",
+    "ai": "7.1.16",
     "zod": "4.6.7"
   }
 }

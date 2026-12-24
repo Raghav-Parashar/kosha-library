@@ -416,7 +416,9 @@ describe("return", () => {
     });
     const [f] = await t.db.select().from(fine).where(eq(fine.loanId, l.id));
     expect(r.fine?.amountPaise).toBe(400);
-    expect((f?.rule as FineRule).closedDaysSkipped).toHaveLength(8);
+    expect((f?.rule as FineRule | undefined)?.closedDaysSkipped).toHaveLength(
+      8,
+    );
   });
 
   it("hands the copy to the oldest waiting hold", async () => {

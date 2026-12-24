@@ -44,12 +44,15 @@ describe("computeFine", () => {
     [open, "2026-12-10", "2027-03-10", 10_000, 90, 89], // capped
     [winterBreak, "2026-12-23", "2027-01-02", 200, 2, 1], // the break is not charged
     [winterBreak, "2026-12-24", "2026-12-31", 0, 0, 0],
-  ] as const)("%#: due %s, back %s → %i paise", (cal, due, back, paise, late, chargeable) => {
-    const f = computeFine(cal, student, due, back);
-    expect(f.amountPaise).toBe(paise);
-    expect(f.rule.lateOpenDays).toBe(late);
-    expect(f.rule.chargeableDays).toBe(chargeable);
-  });
+  ] as const)(
+    "%#: due %s, back %s → %i paise",
+    (cal, due, back, paise, late, chargeable) => {
+      const f = computeFine(cal, student, due, back);
+      expect(f.amountPaise).toBe(paise);
+      expect(f.rule.lateOpenDays).toBe(late);
+      expect(f.rule.chargeableDays).toBe(chargeable);
+    },
+  );
 
   it("snapshots the rule it used", () => {
     const f = computeFine(winterBreak, student, "2026-12-23", "2027-01-03");
@@ -178,18 +181,21 @@ describe("predictWait", () => {
     [14, 2, [1, 4], 14, 88], // Atomic Habits: 14 holds on 2 copies
     [1, 2, [], 14, 14], // no loan data: assume a median loan
     [1, 1, [-3], 14, 1], // overdue loans count as due tomorrow
-  ])("position %i on %i copies %o (median %i) → %i days", (position, copies, left, median, days) => {
-    const w = predictWait({
-      position,
-      copies,
-      daysLeftOnLoans: left,
-      medianLoanDays: median,
-    });
-    expect(w?.kind).toBe("estimate");
-    expect(w?.days).toBe(days);
-    expect(w?.lowDays).toBeLessThanOrEqual(days);
-    expect(w?.highDays).toBeGreaterThanOrEqual(days);
-  });
+  ])(
+    "position %i on %i copies %o (median %i) → %i days",
+    (position, copies, left, median, days) => {
+      const w = predictWait({
+        position,
+        copies,
+        daysLeftOnLoans: left,
+        medianLoanDays: median,
+      });
+      expect(w?.kind).toBe("estimate");
+      expect(w?.days).toBe(days);
+      expect(w?.lowDays).toBeLessThanOrEqual(days);
+      expect(w?.highDays).toBeGreaterThanOrEqual(days);
+    },
+  );
 
   it("follows the queue order: 2 copies due in 1 and 22 days, median 14", () => {
     const days = [1, 2, 3, 4, 5].map(

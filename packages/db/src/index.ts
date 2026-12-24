@@ -4,7 +4,6 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as circulation from "./circulation";
 import * as discovery from "./discovery";
 
-export { circulation, discovery };
 export * from "./circulation";
 export {
   collection,
@@ -16,6 +15,7 @@ export {
   workSim,
   workSimKind,
 } from "./discovery";
+export { circulation, discovery };
 
 export type CirculationSchema = typeof circulation;
 export type DiscoverySchema = typeof discovery;
