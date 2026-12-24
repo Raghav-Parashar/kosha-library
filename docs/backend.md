@@ -71,7 +71,9 @@ It resets the demo library in that database, so point it only at a throwaway dat
 | `KOSHA_DEMO_MODE` | `true` outside production | Turns on persona sign-in. In production you must set it to `true` explicitly. |
 | `KOSHA_DEMO_WRITES_PER_DAY` | `20` | Write cap per persona session per day. |
 | `KOSHA_LIBRARY_SLUG` | `central` | The library the API serves. |
-| `CRON_SECRET` | none | Enables `GET /api/v1/internal/demo-reset` with `Authorization: Bearer …` (Vercel Cron). |
+| `CRON_SECRET` | none | Enables `GET /api/v1/internal/daily` and `/internal/demo-reset` with `Authorization: Bearer …` (Vercel Cron). |
+| `RESEND_API_KEY`, `KOSHA_EMAIL_FROM` | none | Both turn on email notices. Without them notices wait in the outbox. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | none | Both move rate limits to shared Redis. |
 | `DEMO_ANCHOR` | `2026-12-09` | The demo's "today" for the seed and the reset. `today` uses the current date in IST. |
 | `ANTHROPIC_API_KEY` | none | Turns Claude on as the first provider in the chain. |
 | `GROQ_API_KEY` | none | Turns Groq on as the next provider. |
@@ -232,14 +234,23 @@ curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)
 ## Guards
 
 - **Origin:** writes with an `Origin` header that isn't trusted get a 403. Cookies are also `SameSite=Lax`.
-- **Rate limits:** a `RateLimiter` interface with an in-memory fixed window today. The limits are 60 searches a minute per IP, 10 sign-ins a minute per IP, 30 writes a minute per user and 300 reads a minute per user. An Upstash implementation can replace it later.
+- **Rate limits:** fixed windows behind a `RateLimiter` interface. With `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` set they are counted in Upstash Redis and shared by every instance (keys are hashed, and an outage falls back to memory); otherwise in memory. The limits are 60 searches a minute per IP, 10 sign-ins a minute per IP, 30 writes a minute per user and 300 reads a minute per user.
 - **Client IP:** limits keyed by IP use the first `x-forwarded-for` entry. That is only trustworthy behind a proxy that sets the header itself, as Vercel does. Anywhere else a client could spoof it, so put the app behind such a proxy, or key the limits differently, before relying on them.
 - **Demo write cap:** each persona session may make `KOSHA_DEMO_WRITES_PER_DAY` changes a day (`demo_quota`). After that it gets a 429 `demo_write_limit`.
+
+## The daily job
+
+`apps/web/vercel.json` schedules two Vercel Cron calls, just after midnight IST: the demo reset, then `GET /api/v1/internal/daily`. The second one:
+
+1. expires ready holds past their date and passes each copy on;
+2. queues one overdue notice per loan and due date;
+3. unlinks loans returned over 30 days ago from their members;
+4. sends the outbox by email, if Resend is configured.
+
+Every step can run again safely. Demo personas, unverified addresses and notices that are no longer true are marked in `notification.skipped_reason` and never sent; a failed send stays for the next day. The notice id goes to Resend as an idempotency key.
 
 ## Left for later phases
 
 - Semantic search (query embeddings plus `work_embedding`) and reciprocal-rank fusion with the keyword and trigram results; age-band filtering inside the query.
 - The pipelines that fill the discovery database from Open Library (real work ids, ISBNs, covers, descriptions) and compute `work_sim`.
 - Semantic tools for the librarian (`get_work` with subjects and descriptions, `similar_works`) and the answer cache, once the pipelines above exist.
-- `members`, `purchase-requests` and `catalog/isbn` / `catalog/drafts` endpoints; sending notifications (the outbox fills but nothing sends it); a daily cron for `expireReadyHolds` and `unlinkReturnedLoans`.
-- An Upstash rate limiter for serverless deployments.

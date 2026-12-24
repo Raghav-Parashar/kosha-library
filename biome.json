@@ -9,6 +9,7 @@
     "ignoreUnknown": true,
     "includes": [
       "**",
+      "!!legacy",
       "!node_modules",
       "!.next",
       "!dist",

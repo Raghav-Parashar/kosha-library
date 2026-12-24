@@ -1,10 +1,12 @@
 // Builds the API once per server instance from the environment. Server-only.
 import { CircuitBreaker, providersFromEnv } from "@kosha/ai";
+import { resendSender } from "../email";
 import { openLibraryLookup } from "../openlibrary";
 import { getServices } from "../services";
 import { API_BASE, createApi } from "./app";
 import { problemResponse } from "./problem";
 import { MemoryRateLimiter } from "./rate-limit";
+import { UpstashRateLimiter } from "./upstash";
 
 type Handler = (req: Request) => Response | Promise<Response>;
 let cached: { key: string; handle: Handler } | undefined;
@@ -43,7 +45,9 @@ export function getApiHandler(): Handler {
       db,
       discovery,
       auth,
-      rateLimiter: new MemoryRateLimiter(),
+      rateLimiter: config.redis
+        ? new UpstashRateLimiter(config.redis)
+        : new MemoryRateLimiter(),
       demoMode: config.demoMode,
       demoWritesPerDay: config.demoWritesPerDay,
       librarian: {
@@ -54,6 +58,7 @@ export function getApiHandler(): Handler {
       librarySlug: config.librarySlug,
       trustedOrigins: config.trustedOrigins,
       cronSecret: config.cronSecret,
+      sendNotice: config.email ? resendSender(config.email) : undefined,
       now: () => new Date(),
       isbnLookup: openLibraryLookup,
     });

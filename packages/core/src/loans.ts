@@ -546,13 +546,21 @@ export async function listLoans(
   };
 }
 
-/** Unlinks returned loans from members after `days` (spec §4 privacy). Staff or the daily job only. */
+/** Staff: unlinks returned loans from members after `days` (spec §4 privacy). */
 export async function unlinkReturnedLoans(
   db: Db,
   actor: Actor,
   input: { days?: number; now?: Date } = {},
 ): Promise<number> {
   requireStaff(actor);
+  return unlinkReturnedLoansIn(db, { ...input, libraryId: actor.libraryId });
+}
+
+/** The same for a whole library, without an actor: for the daily job only. */
+export async function unlinkReturnedLoansIn(
+  db: Db,
+  input: { libraryId: string; days?: number; now?: Date },
+): Promise<number> {
   const now = input.now ?? new Date();
   const cutoff = new Date(now.getTime() - (input.days ?? 30) * 86_400_000);
   const rows = await db
@@ -560,7 +568,7 @@ export async function unlinkReturnedLoans(
     .set({ memberId: null })
     .where(
       and(
-        eq(loan.libraryId, actor.libraryId),
+        eq(loan.libraryId, input.libraryId),
         isNotNull(loan.memberId),
         sql`${loan.returnedAt} < ${cutoff.toISOString()}::timestamptz`,
       ),

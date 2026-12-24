@@ -1,7 +1,7 @@
 // Health, session and demo persona sign-in, and the daily demo reset hook.
 import { timingSafeEqual } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
-import { localDate } from "@kosha/core";
+import { deliverNotifications, localDate, runDaily } from "@kosha/core";
 import {
   DEMO_ANCHOR,
   DEMO_TIMEZONE,
@@ -46,6 +46,14 @@ export function sameSecret(given: string, expected: string): boolean {
   const b = Buffer.from(expected, "utf8");
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
+}
+
+/** Without a configured secret the internal routes don't exist. */
+function requireCron(c: Context<AppEnv>) {
+  const { cronSecret } = c.get("deps");
+  if (!cronSecret) throw new ProblemError(404, "not_found", "Not found");
+  if (!sameSecret(c.req.header("authorization") ?? "", `Bearer ${cronSecret}`))
+    throw new ProblemError(401, "unauthenticated", "Bad cron secret");
 }
 
 /** Copies Set-Cookie headers from a Better Auth response onto ours. */
@@ -211,19 +219,24 @@ export function registerSystem(app: App) {
     },
   );
 
-  // Daily demo reset (Vercel Cron sends GET with `Authorization: Bearer $CRON_SECRET`). Not in the docs.
+  // Vercel Cron sends GET with `Authorization: Bearer $CRON_SECRET`. These are not in the docs.
+
+  // The daily job: expired holds, overdue notices, privacy unlinking, then the outbox.
+  app.get("/internal/daily", async (c) => {
+    requireCron(c);
+    const deps = c.get("deps");
+    const at = { libraryId: c.get("libraryId"), now: deps.now() };
+    const done = await runDaily(deps.db, at);
+    const notices = deps.sendNotice
+      ? await deliverNotifications(deps.db, { ...at, send: deps.sendNotice })
+      : null;
+    return c.json({ ...done, notices });
+  });
+
   app.get("/internal/demo-reset", async (c) => {
     const deps = c.get("deps");
-    if (!deps.demoMode || !deps.cronSecret)
-      throw new ProblemError(404, "not_found", "Not found");
-    if (
-      !sameSecret(
-        c.req.header("authorization") ?? "",
-        `Bearer ${deps.cronSecret}`,
-      )
-    ) {
-      throw new ProblemError(401, "unauthenticated", "Bad cron secret");
-    }
+    if (!deps.demoMode) throw new ProblemError(404, "not_found", "Not found");
+    requireCron(c);
     const configured = process.env.DEMO_ANCHOR;
     const anchor =
       configured === "today"

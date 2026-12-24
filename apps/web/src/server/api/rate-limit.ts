@@ -1,4 +1,4 @@
-// Rate limiting behind an interface, so Upstash (free tier) can replace the in-memory limiter later.
+// Rate limiting behind an interface: in memory here, or shared through Upstash (upstash.ts).
 
 export interface RateLimitResult {
   success: boolean;

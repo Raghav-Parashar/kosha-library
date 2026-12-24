@@ -15,6 +15,10 @@ export interface ServerConfig {
   aiTurnsPerDay: number;
   librarySlug: string;
   cronSecret: string | undefined;
+  /** Resend (free tier) for notices. Both parts or nothing is sent. */
+  email: { apiKey: string; from: string } | undefined;
+  /** Upstash Redis (free tier) for rate limits shared by every server instance. */
+  redis: { url: string; token: string } | undefined;
   production: boolean;
 }
 
@@ -46,6 +50,17 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     aiTurnsPerDay: turnsPerDay(env.KOSHA_AI_TURNS_PER_DAY),
     librarySlug: env.KOSHA_LIBRARY_SLUG || "central",
     cronSecret: env.CRON_SECRET || undefined,
+    email:
+      env.RESEND_API_KEY && env.KOSHA_EMAIL_FROM
+        ? { apiKey: env.RESEND_API_KEY, from: env.KOSHA_EMAIL_FROM }
+        : undefined,
+    redis:
+      env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN
+        ? {
+            url: env.UPSTASH_REDIS_REST_URL,
+            token: env.UPSTASH_REDIS_REST_TOKEN,
+          }
+        : undefined,
     production,
   };
 }

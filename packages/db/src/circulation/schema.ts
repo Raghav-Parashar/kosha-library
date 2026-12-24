@@ -438,6 +438,8 @@ export const notification = pgTable(
     kind: text("kind").notNull(),
     payload: jsonb("payload").notNull(),
     sentAt: instant("sent_at"),
+    /** Set when it will never be sent: a demo persona, no verified address, or no longer true. */
+    skippedReason: text("skipped_reason"),
     createdAt: createdAt(),
   },
   (t) => [index("notification_unsent_idx").on(t.libraryId, t.sentAt)],
