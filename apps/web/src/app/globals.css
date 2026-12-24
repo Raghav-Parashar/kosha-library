@@ -3996,6 +3996,7 @@ html.no-grain body::before {
   min-height: 44px;
   font: 600 14px var(--font-sans);
   color: var(--room-text);
+  text-decoration: underline;
   text-underline-offset: 4px;
 }
 
