@@ -83,20 +83,20 @@ describe("CircuitBreaker", () => {
     expect(b.canTry("groq")).toBe(true);
   });
 
-  it.each([
-    "hard",
-    "ambiguous",
-  ] as const)("re-opens at once when the half-open trial has a %s fault", (kind) => {
-    let t = 0;
-    const b = new CircuitBreaker(60_000, () => t);
-    b.failure("groq", "hard");
-    t = 60_001;
-    expect(b.canTry("groq")).toBe(true);
-    b.failure("groq", kind);
-    expect(b.canTry("groq")).toBe(false);
-    t = 120_002;
-    expect(b.canTry("groq")).toBe(true);
-  });
+  it.each(["hard", "ambiguous"] as const)(
+    "re-opens at once when the half-open trial has a %s fault",
+    (kind) => {
+      let t = 0;
+      const b = new CircuitBreaker(60_000, () => t);
+      b.failure("groq", "hard");
+      t = 60_001;
+      expect(b.canTry("groq")).toBe(true);
+      b.failure("groq", kind);
+      expect(b.canTry("groq")).toBe(false);
+      t = 120_002;
+      expect(b.canTry("groq")).toBe(true);
+    },
+  );
 
   it("does not change a closed breaker's count on release", () => {
     const b = new CircuitBreaker(60_000, () => 0);

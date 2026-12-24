@@ -13,8 +13,7 @@ import { UUID } from "./pagination";
 export const PROPOSAL_TTL_MS = 30 * 60_000;
 
 export type ProposalInput =
-  | { kind: "hold"; editionId: string }
-  | { kind: "renew"; loanId: string };
+  { kind: "hold"; editionId: string } | { kind: "renew"; loanId: string };
 
 export interface ProposalRecord {
   id: string;
@@ -24,8 +23,7 @@ export interface ProposalRecord {
 }
 
 export type ConfirmResult =
-  | { kind: "hold"; hold: HoldView }
-  | { kind: "renew"; loan: LoanView };
+  { kind: "hold"; hold: HoldView } | { kind: "renew"; loan: LoanView };
 
 type Row = typeof aiAction.$inferSelect;
 

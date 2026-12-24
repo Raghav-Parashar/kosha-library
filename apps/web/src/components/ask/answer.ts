@@ -3,8 +3,7 @@
 import type { BookCard, Turn } from "@kosha/ai";
 
 export type Segment =
-  | { kind: "text"; text: string }
-  | { kind: "book"; card: BookCard };
+  { kind: "text"; text: string } | { kind: "book"; card: BookCard };
 
 const TOKEN = /\[\[work:([^\]\s]{1,120})\]\]/g;
 

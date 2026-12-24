@@ -199,12 +199,7 @@ export async function expireReadyHolds(
         .from(hold)
         .where(eq(hold.id, h.id))
         .for("update");
-      if (
-        !cur ||
-        cur.status !== "ready" ||
-        !cur.readyUntil ||
-        cur.readyUntil >= now
-      )
+      if (cur?.status !== "ready" || !cur.readyUntil || cur.readyUntil >= now)
         return;
       await tx
         .update(hold)

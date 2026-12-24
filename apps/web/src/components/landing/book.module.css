@@ -10,6 +10,7 @@
   position: sticky;
   top: var(--header-h);
   height: calc(100vh - var(--header-h));
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh line above is the fallback for browsers without svh */
   height: calc(100svh - var(--header-h));
   /* clip, not hidden: a hidden box can still be scrolled by focus, which
      slid the whole book off-centre when a persona button took focus. */

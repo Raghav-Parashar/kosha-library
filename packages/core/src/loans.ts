@@ -466,6 +466,7 @@ export async function renewLoan(
     await tx
       .update(loan)
       .set({
+        // biome-ignore lint/complexity/useMathMinMax: these are Dates; Math.max would return a number
         dueAt: dueAt > l.dueAt ? dueAt : l.dueAt,
         renewals: l.renewals + 1,
       })

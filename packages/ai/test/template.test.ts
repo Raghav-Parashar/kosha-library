@@ -132,18 +132,21 @@ describe("templateAnswer", () => {
       "already_on_loan",
       "You already have [[work:kosha:klara-and-the-sun]] on loan.",
     ],
-  ] as const)("hold: a book the member already has (%s) gets no slip", async (refused, said) => {
-    const { tools } = fakeTools({
-      proposeHold: async (): Promise<HoldRefusal> => ({
-        refused,
-        title: "Klara and the Sun",
-      }),
-    });
-    const r = await templateAnswer({ intent: "hold", query: "klara" }, tools);
-    expect(r.text).toBe(said);
-    expect(r.proposals).toEqual([]);
-    expect(r.cards).toEqual([KLARA]);
-  });
+  ] as const)(
+    "hold: a book the member already has (%s) gets no slip",
+    async (refused, said) => {
+      const { tools } = fakeTools({
+        proposeHold: async (): Promise<HoldRefusal> => ({
+          refused,
+          title: "Klara and the Sun",
+        }),
+      });
+      const r = await templateAnswer({ intent: "hold", query: "klara" }, tools);
+      expect(r.text).toBe(said);
+      expect(r.proposals).toEqual([]);
+      expect(r.cards).toEqual([KLARA]);
+    },
+  );
 
   it("availability: a book the member already holds gets no slip", async () => {
     const { tools } = fakeTools({

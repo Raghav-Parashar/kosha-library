@@ -149,7 +149,7 @@ export function BookOpening() {
 
   // Fit the book to the stage; switch to one page at a time on small screens.
   useLayoutEffect(() => {
-    const fit = () => {
+    const fitBook = () => {
       const st = stage.current;
       const w = wrap.current;
       if (!st || !w) return;
@@ -169,9 +169,9 @@ export function BookOpening() {
       w.style.transform = `scale(${scale})`;
       frame();
     };
-    fit();
-    addEventListener("resize", fit);
-    return () => removeEventListener("resize", fit);
+    fitBook();
+    addEventListener("resize", fitBook);
+    return () => removeEventListener("resize", fitBook);
   }, [frame]);
 
   // Scrub the leaves from the scroll position. Browsers deliver scroll events
