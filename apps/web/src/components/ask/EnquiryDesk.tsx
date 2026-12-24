@@ -17,6 +17,7 @@ import {
 import { ProposedAction } from "@/components/librarian/ProposedAction";
 import { prefersReducedMotion, wait } from "@/design/animate";
 import { MOTION } from "@/design/motion";
+import { usePhone } from "@/design/usePhone";
 import {
   answerSegments,
   HISTORY_TURNS,
@@ -118,7 +119,8 @@ function AnswerText({ segments }: { segments: Segment[] }) {
 /**
  * The enquiry desk (DESIGN.md §4, Search and Ask Kosha): one brass holder. Typing riffles
  * catalogue cards from the index; Enter asks the librarian, whose answer is AI-marked on the
- * sheet; hold and renewal slips run only when the member stamps them.
+ * sheet; hold and renewal slips run only when the member stamps them. On a phone it reads as a
+ * conversation: the question in a bubble, the answer, its book cards inline, then the slip.
  */
 export function EnquiryDesk({
   initialQuery,
@@ -129,7 +131,9 @@ export function EnquiryDesk({
   signedIn: boolean;
   initialPocket: number;
 }) {
+  const phone = usePhone();
   const input = useRef<HTMLInputElement>(null);
+  const bubble = useRef<HTMLParagraphElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const searchAbort = useRef<AbortController | null>(null);
   const askAbort = useRef<AbortController | null>(null);
@@ -159,7 +163,7 @@ export function EnquiryDesk({
   const [stamps, setStamps] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useState<string | null>(null);
   const [history, setHistory] = useState<Turn[]>([]);
   const [pocket, setPocket] = useState(initialPocket);
   const [runKey, setRunKey] = useState(0);
@@ -264,7 +268,7 @@ export function EnquiryDesk({
     async (message: string, mode?: "template") => {
       const text = message.trim();
       if (!text || !alive.current) return;
-      setAsked(true);
+      setAsked(text);
       if (!signedIn) {
         setNeedsSignIn(true);
         return;
@@ -374,7 +378,7 @@ export function EnquiryDesk({
       instant: prefersReducedMotion(),
     });
     if (!typed) return;
-    input.current?.focus();
+    if (!phone) input.current?.focus();
     await ask(q, "template");
   }
 
@@ -433,8 +437,9 @@ export function EnquiryDesk({
   /** A filed or folded slip takes its focused button with it: hand focus back to the holder. */
   function refocusIfLost() {
     requestAnimationFrame(() => {
+      // On a phone the question takes it, so no on-screen keyboard covers the answer.
       if (!document.activeElement || document.activeElement === document.body)
-        input.current?.focus();
+        (phone ? bubble : input).current?.focus();
     });
   }
 
@@ -443,6 +448,8 @@ export function EnquiryDesk({
     if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       e.preventDefault();
       typing.current++;
+      // Put the phone's keyboard away: the answer is under it.
+      if (phone) input.current?.blur();
       void ask(query);
     } else if (e.key === "ArrowDown") {
       const first = list.current?.querySelector<HTMLElement>(
@@ -480,6 +487,29 @@ export function EnquiryDesk({
 
   const trimmed = query.trim();
   const segments = answerSegments(answer, cardMap);
+  /** On a phone the answer's own cards sit inside the answer; search results stay by the holder. */
+  const inline =
+    phone && asked !== null && !needsSignIn && searchedFor === null;
+  const cardList = (
+    <ul
+      ref={list}
+      className="catalogue"
+      aria-label="Catalogue cards"
+      onKeyDown={onListKey}
+    >
+      {shownCards.map((c) => (
+        <li key={c.workId} data-key={c.workId}>
+          <CatalogueCard
+            card={c}
+            onAsk={(card) => {
+              typing.current++;
+              void ask(`Is ${card.title} available?`);
+            }}
+          />
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <div className="desk">
@@ -511,26 +541,17 @@ export function EnquiryDesk({
             </button>
           ))}
         </fieldset>
-        <ul
-          ref={list}
-          className="catalogue"
-          aria-label="Catalogue cards"
-          onKeyDown={onListKey}
-        >
-          {shownCards.map((c) => (
-            <li key={c.workId} data-key={c.workId}>
-              <CatalogueCard
-                card={c}
-                onAsk={(card) => {
-                  typing.current++;
-                  void ask(`Is ${card.title} available?`);
-                }}
-              />
-            </li>
-          ))}
-        </ul>
+        {!inline && cardList}
+        {trimmed && searchedFor === trimmed && shownCards.length > 0 && (
+          <Link
+            href={`/walk?${new URLSearchParams({ q: trimmed })}`}
+            className="desk-walk"
+          >
+            See these on the shelves
+          </Link>
+        )}
         {trimmed && searchedFor === trimmed && shownCards.length === 0 && (
-          <p className="mt-2 mb-0 text-[14px] text-[#f3ebdd]">
+          <p className="mt-2 mb-0 text-[14px] text-[#f3ebdd] max-sm:text-ink">
             No cards in the drawer for that yet. Press Enter to ask the
             librarian.
           </p>
@@ -538,7 +559,13 @@ export function EnquiryDesk({
       </div>
 
       <div className="librarian desk-sheet">
-        {!asked ? (
+        {asked !== null && (
+          <p ref={bubble} tabIndex={-1} className="ask-bubble">
+            <span className="sr-only">You asked: </span>
+            {asked}
+          </p>
+        )}
+        {asked === null ? (
           <p className="m-0 font-voice text-[22px] text-ink-2 italic leading-[1.4]">
             Type to search the drawer. Press Enter, or pick a question, and the
             librarian answers here.
@@ -561,6 +588,7 @@ export function EnquiryDesk({
                 {error}
               </p>
             )}
+            {inline && answerDone && cardList}
             {proposals.map((p) => (
               <ProposedAction
                 key={p.actionId}

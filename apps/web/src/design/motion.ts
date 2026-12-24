@@ -268,6 +268,10 @@ export const MOTION = {
     offset: 620,
     glow: { base: 0.15, from: 0.35, span: 0.3 },
     captions: [0.35, 0.72],
+    /** Walk the shelves: lights come on bay by bay on entry. */
+    lights: { step: 160, duration: 700 },
+    /** Looking around with the cursor, at the edges of the stage. */
+    look: { yawDeg: 9, pitchDeg: 5 },
   },
 
   skylight: { drift: 360, duration: 18000 },
@@ -291,6 +295,7 @@ export function motionCssVars(): Record<string, string> {
     "--mark-pages-delay": `${MOTION.mark.pages.delay}ms`,
     "--mark-ribbon-ms": `${MOTION.mark.ribbon.duration}ms`,
     "--mark-ribbon-delay": `${MOTION.mark.ribbon.delay}ms`,
+    "--scanv-ms": `${MOTION.enter.scanv.duration}ms`,
     "--card-lift": `${MOTION.enquiry.lift.y}px`,
     "--card-lift-ms": `${MOTION.enquiry.lift.duration}ms`,
     "--spine-tilt-ms": `${MOTION.spine.tilt.duration}ms`,

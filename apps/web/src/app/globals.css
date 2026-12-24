@@ -1475,6 +1475,12 @@ html.no-grain body::before {
   .pockets {
     gap: 14px;
   }
+  .reading-log-head {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
   .reading-log-row {
     grid-template-columns: 56px minmax(0, 1fr);
   }
@@ -1937,6 +1943,112 @@ html.no-grain body::before {
   .scan-target {
     min-height: 0;
   }
+}
+
+/* Desk checkout (phone): "The counter, pocket size". Two rows, one Scan button, the same slip. */
+.circ-scan,
+.circ-tick {
+  display: none;
+}
+@media (max-width: 640px) {
+  .circ-title {
+    font-size: 26px;
+  }
+  .circ-grid {
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .scan-target {
+    padding: 12px 14px;
+  }
+  .scan-target .scan-bars,
+  .scan-target kbd,
+  .scan-target[data-done] form {
+    display: none;
+  }
+  .scan-input {
+    margin-top: 8px;
+  }
+  .scan-result {
+    margin-top: 12px;
+  }
+  .scan-target[data-done] .scan-result {
+    margin-top: 0;
+  }
+  .scan-next {
+    min-height: 44px;
+  }
+  .circ-tick {
+    display: inline;
+    color: var(--marigold);
+  }
+  .circ-scan {
+    display: block;
+    margin: 6px 0 8px;
+  }
+  .circ-slip .ruled {
+    max-width: none;
+  }
+}
+.circ-cam {
+  position: relative;
+  display: none;
+  height: 200px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  border: 3px solid var(--marigold);
+  border-radius: 12px;
+  background: #0f0e0c;
+}
+.circ-cam[data-open] {
+  display: block;
+}
+.circ-cam video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.circ-cam-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: var(--marigold);
+  box-shadow: 0 0 12px 3px rgba(242, 163, 58, 0.7);
+  animation: circ-cam-line var(--scanv-ms) ease-in-out infinite alternate;
+}
+@keyframes circ-cam-line {
+  from {
+    top: 0;
+  }
+  to {
+    top: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .circ-cam-line {
+    animation: none;
+  }
+}
+.circ-scan-btn {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--marigold);
+  font: 600 15px var(--font-sans);
+  color: #2a1a04;
+  cursor: pointer;
+}
+.circ-scan-btn[data-open] {
+  border: 1.5px solid rgba(243, 235, 221, 0.4);
+  background: transparent;
+  color: #f3ebdd;
+}
+.circ-scan-btn:focus-visible {
+  outline: 2px solid #f3ebdd;
+  outline-offset: 3px;
 }
 
 /* ---------- Holds and the pickup shelf: pigeonholes with banded books and marigold slips ---------- */
@@ -3728,5 +3840,462 @@ html.no-grain body::before {
 @media (prefers-reduced-motion: reduce) {
   .pscan-sheet {
     transition: none;
+  }
+}
+
+/* ---------- Phone rooms (DESIGN.md §4): a room takes its phone palette at phone width ---------- */
+.ready-cards,
+.ask-bubble {
+  display: none;
+}
+@media (max-width: 640px) {
+  [data-phone-room] {
+    --room-bg: var(--phone-bg) !important;
+    --room-paper: var(--phone-paper) !important;
+    --room-ink: var(--phone-ink) !important;
+    --room-accent: var(--phone-accent) !important;
+    --room-text: var(--phone-text) !important;
+    --room-text-2: var(--phone-text-2) !important;
+    --room-line: var(--phone-line) !important;
+  }
+
+  /* My shelf (phone), "Card pockets": the ready hold on top, then pockets that stack on scroll. */
+  .ready-cards {
+    display: grid;
+    gap: 12px;
+    margin: 0 0 28px;
+    padding: 0;
+    list-style: none;
+  }
+  .ready-card {
+    --c: var(--cloth-teal);
+    position: relative;
+    padding: 16px 60px 16px 16px;
+    border-radius: 12px;
+    color: #f3ebdd;
+  }
+  .ready-card-where {
+    margin-top: 4px;
+    font: 13px var(--font-sans);
+  }
+  .ready-card .ready-ribbon {
+    --ribbon-drop-h: 56px;
+    top: -2px;
+    right: 18px;
+    width: 14px;
+  }
+  .pocket[data-kind="ready"],
+  [data-only-ready] {
+    display: none;
+  }
+  .pockets {
+    display: block;
+  }
+  .pocket {
+    z-index: 0;
+    height: 356px;
+    margin-bottom: 18px;
+  }
+  .pocket-front {
+    height: 200px;
+    padding-top: 36px;
+  }
+  .pocket-btn {
+    min-height: 44px;
+  }
+
+  /* Ask Kosha (phone), "The enquiry desk, pocket size": a conversation on vellum. */
+  [data-phone-room="p-ask"] .desk {
+    gap: 14px;
+  }
+  .desk-drawer {
+    display: contents;
+  }
+  .brass-holder {
+    position: sticky;
+    z-index: 5;
+    top: calc(var(--header-h) + 8px);
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 7px 8px;
+  }
+  .brass-holder::before,
+  .brass-holder::after {
+    display: none;
+  }
+  .desk-questions {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    margin: 0 calc(-1 * max(5vw, 16px));
+    padding: 2px max(5vw, 16px);
+    overflow-x: auto;
+    border: 0;
+    scrollbar-width: none;
+  }
+  .desk-questions button {
+    flex: none;
+    min-height: 44px;
+    border-color: rgba(28, 26, 23, 0.16);
+    font-size: 14px;
+  }
+  .catalogue {
+    min-height: 0;
+  }
+  .catalogue:empty {
+    display: none;
+  }
+  .librarian .catalogue {
+    margin-top: 14px;
+  }
+  .catalogue-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .catalogue-card-ask {
+    max-width: none;
+    min-height: 44px;
+  }
+  .desk-sheet {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .desk-sheet .font-voice {
+    font-size: 19px;
+    line-height: 1.45;
+  }
+  .ask-bubble {
+    display: block;
+    width: fit-content;
+    max-width: calc(100% - 40px);
+    margin: 4px 0 18px auto;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: #eadfcb;
+    font: 15px / 1.45 var(--font-sans);
+    color: #1c1a17;
+    overflow-wrap: anywhere;
+  }
+}
+/* The stack needs a screen taller than a pocket; a focused pocket always comes to the front. */
+@media (max-width: 640px) and (min-height: 600px) {
+  .pocket {
+    position: sticky;
+    top: calc(var(--header-h) + 10px + var(--i, 0) * 32px);
+  }
+  .pocket:focus-within {
+    z-index: 1;
+  }
+}
+
+.desk-walk {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font: 600 14px var(--font-sans);
+  color: var(--room-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---------- Walk the shelves: the three.js aisle, its panel, and the shelf list ---------- */
+.walk {
+  position: relative;
+  height: calc(var(--walk-vh) * 1vh);
+}
+.walk[data-still],
+.walk[data-state="none"] {
+  height: auto;
+}
+.walk-stage {
+  position: sticky;
+  top: var(--header-h);
+  height: calc(100svh - var(--header-h));
+  overflow: hidden;
+  background: #0e0b07;
+  color: var(--room-ink);
+}
+.walk[data-state="none"] .walk-stage {
+  position: relative;
+  top: 0;
+  height: auto;
+  min-height: 280px;
+}
+.walk-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.walk[data-state="none"] canvas {
+  display: none;
+}
+.walk-stage canvas[data-pointing] {
+  cursor: pointer;
+}
+.walk-title {
+  margin: 0 0 10px;
+  font: 400 clamp(28px, 3vw, 36px) / 1.1 var(--font-display);
+  color: var(--room-ink);
+}
+.walk-panel {
+  position: absolute;
+  top: 24px;
+  left: max(3vw, 16px);
+  width: min(340px, calc(100% - 32px));
+  padding: 18px;
+  border: 1px solid rgba(243, 235, 221, 0.14);
+  border-radius: 12px;
+  background: rgba(20, 16, 11, 0.86);
+}
+.walk[data-state="none"] .walk-panel {
+  position: relative;
+  top: 0;
+  margin: 24px 0;
+}
+.walk-search {
+  display: flex;
+  gap: 8px;
+}
+.walk-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--room-paper);
+  font: 16px var(--font-sans);
+  color: #1c1a17;
+}
+.walk-search button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--marigold);
+  font: 600 14px var(--font-sans);
+  color: #2a1a04;
+  cursor: pointer;
+}
+.walk-said {
+  margin: 10px 0 0;
+  font: 14px / 1.45 var(--font-sans);
+  color: rgba(243, 235, 221, 0.85);
+}
+.walk-found {
+  max-height: min(44vh, 340px);
+  margin: 10px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.walk-found li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 10px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(243, 235, 221, 0.14);
+}
+.walk-found a {
+  font: 400 17px / 1.25 var(--font-display);
+  color: var(--room-ink);
+  text-decoration: none;
+}
+.walk-found a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.walk-found span {
+  grid-column: 1;
+  font: 12px / 1.4 var(--font-mono);
+  color: rgba(243, 235, 221, 0.75);
+}
+.walk-found button {
+  grid-area: 1 / 2 / span 2;
+  align-self: center;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid rgba(242, 163, 58, 0.6);
+  border-radius: 8px;
+  background: transparent;
+  font: 600 12px var(--font-sans);
+  color: var(--marigold);
+  cursor: pointer;
+}
+.walk-stage :focus-visible,
+.walk-list :focus-visible {
+  outline: 2px solid var(--marigold);
+  outline-offset: 2px;
+}
+.walk-wait {
+  position: absolute;
+  inset: auto 0 45%;
+  margin: 0;
+  padding: 0 16px;
+  text-align: center;
+  font: italic 20px / 1.4 var(--font-voice);
+  color: rgba(243, 235, 221, 0.8);
+}
+.walk[data-state="none"] .walk-wait {
+  position: static;
+  padding-bottom: 24px;
+}
+.walk-foot {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  max-width: calc(100% - 24px);
+  translate: -50% 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(20, 16, 11, 0.86);
+  text-align: center;
+}
+.walk-here {
+  font: 400 18px / 1.3 var(--font-display);
+}
+.walk-here b {
+  font: 600 16px var(--font-mono);
+  color: var(--marigold);
+}
+.walk-signs {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.walk-signs button {
+  flex: none;
+  min-width: 44px;
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font: 13px var(--font-mono);
+  color: rgba(243, 235, 221, 0.85);
+  cursor: pointer;
+}
+.walk-signs button[aria-current] {
+  border-color: var(--marigold);
+  color: var(--marigold);
+}
+.walk-pointed {
+  position: absolute;
+  top: 24px;
+  right: max(3vw, 16px);
+  display: grid;
+  gap: 2px;
+  width: min(280px, 40%);
+  padding: 14px 16px;
+  border-radius: 4px;
+  background: var(--room-paper);
+  box-shadow: 0 16px 30px -14px #000;
+  font: 13px / 1.4 var(--font-mono);
+  color: #3a332a;
+  pointer-events: none;
+}
+.walk-pointed b {
+  font: 400 20px / 1.15 var(--font-display);
+  color: #1c1a17;
+}
+.walk-list {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 48px max(4vw, 16px) 90px;
+  font: 15px / 1.5 var(--font-sans);
+  color: rgba(243, 235, 221, 0.85);
+}
+.walk-list h2 {
+  margin: 0 0 6px;
+  font: 400 30px var(--font-display);
+  color: var(--room-ink);
+}
+.walk-list details {
+  border-top: 1px solid var(--room-line);
+}
+.walk-list summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  font: 400 19px var(--font-display);
+  color: var(--room-ink);
+  cursor: pointer;
+}
+.walk-list summary b {
+  font: 600 15px var(--font-mono);
+  color: var(--marigold);
+}
+.walk-list summary span {
+  margin-left: auto;
+  font: 13px var(--font-mono);
+  color: rgba(243, 235, 221, 0.75);
+}
+.walk-list ul {
+  margin: 0 0 18px;
+  padding: 6px 16px;
+  border-radius: 4px;
+  background: var(--room-paper);
+  color: #1c1a17;
+  list-style: none;
+}
+.walk-list li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(28, 26, 23, 0.12);
+}
+.walk-list li:last-child {
+  border-bottom: 0;
+}
+.walk-list code {
+  font: 13px var(--font-mono);
+  color: #5c554b;
+}
+.walk-list li a {
+  font: 400 18px / 1.25 var(--font-display);
+  color: inherit;
+}
+.walk-list li :focus-visible {
+  outline-color: var(--cloth-teal);
+}
+@media (max-width: 640px) {
+  .walk-panel {
+    top: 10px;
+    padding: 12px;
+  }
+  .walk-title {
+    margin-bottom: 8px;
+    font-size: 24px;
+  }
+  .walk-found {
+    max-height: 148px;
+  }
+  .walk-pointed {
+    display: none;
+  }
+  .walk-foot {
+    padding: 8px 6px;
+  }
+  .walk-signs {
+    gap: 0;
+  }
+  .walk-signs button {
+    min-width: 37px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 12px;
+  }
+  .walk-list li {
+    grid-template-columns: 92px minmax(0, 1fr);
+  }
+  .walk-list li > :last-child {
+    grid-column: 2;
+    justify-self: start;
   }
 }

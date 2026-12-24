@@ -4,8 +4,11 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { localDate, stampDate } from "@/components/home/format";
 import { DateSlip, type SlipEntry } from "@/components/paper/DateSlip";
 import { NETWORK_FAILURE } from "@/components/paper/renew";
-import { prefersReducedMotion } from "@/design/animate";
+import { CAMERA_PROBLEM } from "@/components/scan/camera";
+import { useBarcodeCamera } from "@/components/scan/useBarcodeCamera";
+import { playEnter, prefersReducedMotion } from "@/design/animate";
 import { MOTION } from "@/design/motion";
+import { PHONE } from "@/design/usePhone";
 import type { CirculationData } from "@/server/circulation";
 
 interface Member {
@@ -37,6 +40,11 @@ type Slip = {
 type Problem = { detail?: string; title?: string };
 
 const B = MOTION.interactions.scanBeam;
+
+/** Library labels. ISBNs (EAN-13) are left out: every book has one, and it doesn't name a copy. */
+const LABEL_FORMATS = ["code_128", "code_39"];
+const pickLabel = (codes: string[]) =>
+  codes.map((c) => c.trim()).find((c) => c.length > 0) ?? null;
 
 async function getJson<T>(
   url: string,
@@ -113,7 +121,8 @@ function playScan(target: HTMLElement | null): Promise<void> {
  * The circulation desk (DESIGN.md §4, "The counter"): two scan targets, a member card and then a
  * copy; the result is a date-due slip stamped on the spot. Return mode scans a copy and stamps it
  * back in. Works with a USB scanner (it types and presses Enter) or the keyboard; F2 focuses the
- * card, F3 the copy.
+ * card, F3 the copy. On a phone it is "The counter, pocket size": two short rows and one Scan
+ * button that opens the camera, reads one code and closes it again.
  */
 export function CirculationView({ data }: { data: CirculationData }) {
   const [mode, setMode] = useState<"checkout" | "return">("checkout");
@@ -128,11 +137,34 @@ export function CirculationView({ data }: { data: CirculationData }) {
   const cardTarget = useRef<HTMLDivElement>(null);
   const copyTarget = useRef<HTMLDivElement>(null);
   const sweep = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const today = localDate(data.now, data.timezone);
+  const wantsCard = mode === "checkout" && !member;
+  const { camera, start, stop } = useBarcodeCamera({
+    video,
+    formats: LABEL_FORMATS,
+    pick: pickLabel,
+    paused: busy,
+    // One tap, one code: the camera closes as soon as it has read something.
+    onRead: (code) => {
+      stop();
+      void (wantsCard ? readCard(code, true) : readCopy(code, true));
+    },
+  });
+  const cameraOpen = camera === "starting" || camera === "live";
 
-  // Enter: one scan line sweeps the counter.
+  // Enter: one scan line sweeps the counter; on a phone the rows slide up instead.
   useEffect(() => {
     if (prefersReducedMotion()) return;
+    if (matchMedia(PHONE).matches) {
+      let d = MOTION.enter.start;
+      for (const el of root.current?.querySelectorAll("[data-slide]") ?? []) {
+        playEnter(el, "slipup", d);
+        d += MOTION.enter.slipup.step;
+      }
+      return;
+    }
     const S = MOTION.enter.sweep;
     sweep.current?.animate(
       [
@@ -158,6 +190,7 @@ export function CirculationView({ data }: { data: CirculationData }) {
   }, []);
 
   function switchMode(m: "checkout" | "return") {
+    stop();
     setMode(m);
     setSlip(null);
     setCopyError(null);
@@ -167,9 +200,13 @@ export function CirculationView({ data }: { data: CirculationData }) {
     );
   }
 
-  async function scanCard(e: FormEvent<HTMLFormElement>) {
+  function scanCard(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const card = cardInput.current?.value.trim() ?? "";
+    void readCard(cardInput.current?.value.trim() ?? "");
+  }
+
+  /** `byCamera`: the Scan button keeps the focus, so no on-screen keyboard opens. */
+  async function readCard(card: string, byCamera = false) {
     if (!card || busy) return;
     setBusy(true);
     setMemberError(null);
@@ -188,12 +225,15 @@ export function CirculationView({ data }: { data: CirculationData }) {
     setSlip(null);
     setSaid(`${r.body.displayName}. Scan a copy.`);
     if (cardInput.current) cardInput.current.value = "";
-    copyInput.current?.focus();
+    if (!byCamera) copyInput.current?.focus();
   }
 
-  async function scanCopy(e: FormEvent<HTMLFormElement>) {
+  function scanCopy(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const code = copyInput.current?.value.trim() ?? "";
+    void readCopy(copyInput.current?.value.trim() ?? "");
+  }
+
+  async function readCopy(code: string, byCamera = false) {
     if (!code || busy) return;
     if (mode === "checkout" && !member) {
       setCopyError("Scan the member’s card first.");
@@ -289,21 +329,25 @@ export function CirculationView({ data }: { data: CirculationData }) {
       setSaid(`${c.title} returned. ${notes.join(" ")}`);
     }
     if (copyInput.current) copyInput.current.value = "";
-    copyInput.current?.focus();
+    if (!byCamera) copyInput.current?.focus();
   }
 
   function nextMember() {
     setMember(null);
     setSlip(null);
     setCopyError(null);
-    cardInput.current?.focus();
+    // On a phone the card row was folded away; focus it once it is back.
+    requestAnimationFrame(() => cardInput.current?.focus());
   }
 
   return (
-    <div className="circ">
+    <div ref={root} className="circ">
       <div ref={sweep} className="circ-sweep" aria-hidden="true" />
       <div className="circ-head">
-        <h1 className="circ-title">Circulation desk</h1>
+        <h1 className="circ-title">
+          <span className="max-sm:hidden">Circulation desk</span>
+          <span className="sm:hidden">Desk checkout</span>
+        </h1>
         <fieldset className="circ-modes">
           <legend className="sr-only">Desk mode</legend>
           {(["checkout", "return"] as const).map((m) => (
@@ -326,9 +370,14 @@ export function CirculationView({ data }: { data: CirculationData }) {
 
       <div className="circ-grid" data-mode={mode}>
         {mode === "checkout" && (
-          <div ref={cardTarget} className="scan-target">
+          <div
+            ref={cardTarget}
+            className="scan-target"
+            data-slide
+            data-done={member ? true : undefined}
+          >
             <i className="scan-beam" aria-hidden="true" />
-            <form onSubmit={(e) => void scanCard(e)}>
+            <form onSubmit={(e) => scanCard(e)}>
               <label htmlFor="circ-card" className="scan-label">
                 1 · Member card <kbd>F2</kbd>
               </label>
@@ -346,6 +395,10 @@ export function CirculationView({ data }: { data: CirculationData }) {
             {member && (
               <div className="scan-result">
                 <b>{member.displayName}</b> · {member.cardNumber}
+                <span className="circ-tick" aria-hidden="true">
+                  {" "}
+                  ✓
+                </span>
                 <span className="scan-standing">
                   {member.activeLoans} on loan · {member.openHolds}{" "}
                   {member.openHolds === 1 ? "hold" : "holds"}
@@ -379,9 +432,9 @@ export function CirculationView({ data }: { data: CirculationData }) {
           </div>
         )}
 
-        <div ref={copyTarget} className="scan-target">
+        <div ref={copyTarget} className="scan-target" data-slide>
           <i className="scan-beam" aria-hidden="true" />
-          <form onSubmit={(e) => void scanCopy(e)}>
+          <form onSubmit={(e) => scanCopy(e)}>
             <label htmlFor="circ-copy" className="scan-label">
               {mode === "checkout" ? "2 · Copy" : "Copy coming back"}{" "}
               <kbd>F3</kbd>
@@ -404,7 +457,31 @@ export function CirculationView({ data }: { data: CirculationData }) {
           )}
         </div>
 
-        <div className="circ-slip">
+        <div className="circ-scan" data-slide>
+          <div className="circ-cam" data-open={cameraOpen || undefined}>
+            <video ref={video} muted playsInline aria-label="Camera view" />
+            <i className="circ-cam-line" aria-hidden="true" />
+          </div>
+          <button
+            type="button"
+            className="circ-scan-btn"
+            data-open={cameraOpen || undefined}
+            onClick={() => (cameraOpen ? stop() : void start())}
+          >
+            {cameraOpen
+              ? "Stop the camera"
+              : wantsCard
+                ? "Scan the card"
+                : "Scan the copy"}
+          </button>
+          {camera !== "off" && !cameraOpen && (
+            <p role="alert" className="scan-error">
+              {CAMERA_PROBLEM[camera as keyof typeof CAMERA_PROBLEM]}
+            </p>
+          )}
+        </div>
+
+        <div className="circ-slip" data-slide>
           {slip ? (
             <>
               <DateSlip
@@ -430,7 +507,8 @@ export function CirculationView({ data }: { data: CirculationData }) {
       </div>
 
       <p className="circ-help">
-        Works with a USB scanner or by typing. Keyboard: F2 member, F3 copy.
+        Works with a USB scanner or by typing.
+        <span className="max-sm:hidden"> Keyboard: F2 member, F3 copy.</span>
       </p>
       {data.demo && (
         <div className="circ-demo">

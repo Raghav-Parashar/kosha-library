@@ -14,6 +14,7 @@ export default function ShelfPage() {
   return (
     <Room
       id="myshelf"
+      phone="p-shelf"
       className="relative min-h-svh bg-room-bg"
       style={{ "--header-h": `${HEADER_H}px` } as CSSProperties}
     >

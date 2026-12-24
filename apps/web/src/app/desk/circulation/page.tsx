@@ -17,6 +17,7 @@ export default function CirculationPage() {
   return (
     <Room
       id="circulation"
+      phone="p-desk"
       className="relative min-h-svh bg-room-bg"
       style={{ "--header-h": `${HEADER_H}px` } as CSSProperties}
     >
