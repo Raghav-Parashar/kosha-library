@@ -20,6 +20,11 @@ export * from "./policies";
 export * from "./privacy";
 export * from "./proposals";
 export * from "./purchases";
-export * from "./recommendations";
+export {
+  type Recommendations,
+  type RecommendedEdition,
+  recommendationsFor,
+} from "./recommendations";
 export * from "./reports";
 export * from "./rules";
+export * from "./similar";

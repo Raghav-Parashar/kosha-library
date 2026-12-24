@@ -35,7 +35,8 @@ type EditionRow = typeof edition.$inferSelect;
 const ANCHOR_CANDIDATES = 3;
 const POPULAR_DAYS = 60;
 
-function score(
+/** What two editions have in common, and how much it counts. */
+export function score(
   anchor: EditionRow,
   e: EditionRow,
 ): RecommendedEdition["why"] & { score: number } {

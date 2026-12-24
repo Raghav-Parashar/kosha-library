@@ -1019,9 +1019,17 @@ describe("librarianToolSet", () => {
     expect(state.cards.size).toBe(8);
   });
 
-  it("does not offer get_work until discovery data exists", () => {
+  it("offers reading and proposing tools only: nothing that changes a loan or hold", () => {
     const set = librarianToolSet(fakeTools().tools, newTurnState());
-    expect(Object.keys(set)).not.toContain("get_work");
+    expect(Object.keys(set).sort()).toEqual([
+      "check_availability",
+      "get_work",
+      "my_loans",
+      "propose_hold",
+      "propose_renewal",
+      "search_catalog",
+      "similar_works",
+    ]);
   });
 
   it("describes each tool in one short sentence", () => {

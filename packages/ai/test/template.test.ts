@@ -182,4 +182,36 @@ describe("templateAnswer", () => {
     expect(calls).toEqual([]);
     expect(r.proposals).toEqual([]);
   });
+
+  it("recommend: offers books like the one named, and says why", async () => {
+    const { tools, calls } = fakeTools();
+    const r = await templateAnswer(
+      { intent: "recommend", query: "The Wild Robot" },
+      tools,
+    );
+    expect(calls).toContain("similar:kosha:the-wild-robot");
+    expect(r.text).toBe(
+      "If you liked [[work:kosha:the-wild-robot]], try [[work:kosha:klara-and-the-sun]]. [[work:kosha:klara-and-the-sun]] shares its subject: Robots.",
+    );
+    expect(r.cards.map((c) => c.workId)).toEqual([
+      "kosha:klara-and-the-sun",
+      "kosha:the-wild-robot",
+    ]);
+  });
+
+  it("recommend: falls back to the search when nothing is close or no book is named", async () => {
+    const { tools, calls } = fakeTools();
+    const godaan = await templateAnswer(
+      { intent: "recommend", query: "Godaan" },
+      tools,
+    );
+    expect(godaan.text).toMatch(/^Starting from “Godaan”/);
+    const topic = fakeTools({ searchCatalog: async () => [ROBOT] });
+    await templateAnswer(
+      { intent: "recommend", query: "machines" },
+      topic.tools,
+    );
+    expect(topic.calls).toEqual([]);
+    expect(calls).toContain("similar:kosha:godaan");
+  });
 });

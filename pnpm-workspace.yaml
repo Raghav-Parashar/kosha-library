@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - pipelines
 
 allowBuilds:
   esbuild: true

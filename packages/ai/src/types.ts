@@ -72,10 +72,18 @@ export interface HoldRefusal {
   title: string;
 }
 
+/** A held book close to one the member named, and what they share (both empty: alike in meaning). */
+export interface SimilarBook {
+  card: BookCard;
+  sameAuthor: boolean;
+  sharedSubjects: string[];
+}
+
 /** What the librarian may do in the library. The server implements it with the session's actor. */
 export interface LibrarianTools {
   searchCatalog(query: string, limit: number): Promise<BookCard[]>;
   getWork(workId: string): Promise<WorkDetail | null>;
+  similarWorks(workId: string, limit: number): Promise<SimilarBook[]>;
   myLoans(): Promise<LoanLine[]>;
   /** A hold slip, or a refusal when the member already has an open hold or a loan of the work. */
   proposeHold(workId: string): Promise<Proposal | HoldRefusal>;

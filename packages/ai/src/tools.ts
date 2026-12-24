@@ -11,6 +11,9 @@ export const MAX_TOOL_CALLS = 4;
 /** Search results the model sees; the rest stay in the turn's cards. Keeps input tokens down. */
 export const MAX_SEARCH_FOR_MODEL = 5;
 
+/** Enough to say what a book is about; a whole blurb only spends tokens. */
+const DESCRIPTION_FOR_MODEL = 500;
+
 export interface TurnState {
   /** Works returned by tools this turn, by work id: the only ids a token may name. */
   cards: Map<string, BookCard>;
@@ -102,9 +105,41 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
           ),
         ),
     }),
-    // get_work comes back once the Open Library pipeline fills the discovery data (subjects and
-    // descriptions); until then it only spent tokens. LibrarianTools.getWork stays for
-    // check_availability.
+    get_work: tool({
+      description: "What a book is about: subjects and a description.",
+      inputSchema: WorkIdInput,
+      execute: ({ workId }) =>
+        guard("get_work", async () => {
+          const d = await tools.getWork(workId);
+          if (!d) return { error: "This library doesn't hold that book." };
+          const [base] = remember([d.card]);
+          return {
+            ...base,
+            subjects: d.subjects
+              .slice(0, 8)
+              .map((s) => cleanText(s, LIMITS.title)),
+            description: d.description
+              ? cleanText(d.description, DESCRIPTION_FOR_MODEL)
+              : null,
+          };
+        }),
+    }),
+    similar_works: tool({
+      description: "Books in this library like one a search returned.",
+      inputSchema: WorkIdInput,
+      execute: ({ workId }) =>
+        guard("similar_works", async () => {
+          const found = await tools.similarWorks(workId, MAX_SEARCH_FOR_MODEL);
+          const books = remember(found.map((f) => f.card));
+          return found.map((f, i) => ({
+            ...books[i],
+            sameAuthor: f.sameAuthor,
+            sharedSubjects: f.sharedSubjects
+              .slice(0, 4)
+              .map((s) => cleanText(s, LIMITS.title)),
+          }));
+        }),
+    }),
     check_availability: tool({
       description: "Copies on the shelf and the wait for a new hold.",
       inputSchema: WorkIdInput,

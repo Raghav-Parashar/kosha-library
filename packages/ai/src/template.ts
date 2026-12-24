@@ -49,6 +49,34 @@ async function find(
   return { text: `${lead}: ${named}.${tail}`, cards: hits, proposals: [] };
 }
 
+/** Books like the one named; if nothing is close, what the search itself found. */
+async function recommend(
+  route: Route,
+  tools: LibrarianTools,
+): Promise<TemplateResult> {
+  const lead = `Starting from “${route.query}”, the catalogue has`;
+  const [top] = await tools.searchCatalog(route.query, 5);
+  // "Recommend something about robots" names a subject, not a book: the search is the answer.
+  const named = top?.title.toLowerCase().includes(route.query.toLowerCase());
+  const like = top && named ? await tools.similarWorks(top.workId, 6) : [];
+  const [first] = like;
+  if (!top || !first) return find(route, tools, lead);
+  const cards = like.map((l) => l.card);
+  const why = first.sameAuthor
+    ? ` ${token(first.card)} is by the same author.`
+    : first.sharedSubjects.length > 0
+      ? ` ${token(first.card)} shares its subject: ${first.sharedSubjects[0]}.`
+      : "";
+  const onShelf = cards.find((c) => c.availability.available > 0);
+  const tail = onShelf ? ` ${token(onShelf)} is on the shelf now.` : "";
+  return {
+    text: `If you liked ${token(top)}, try ${joinTokens(cards.slice(0, 3))}.${why}${tail}`,
+    // The book they named stays a card, so its name in the answer opens it.
+    cards: [...cards, top],
+    proposals: [],
+  };
+}
+
 async function availability(
   route: Route,
   tools: LibrarianTools,
@@ -197,11 +225,7 @@ export async function templateAnswer(
         `Here’s what the catalogue holds for “${route.query}”`,
       );
     case "recommend":
-      return find(
-        route,
-        tools,
-        `Starting from “${route.query}”, the catalogue has`,
-      );
+      return recommend(route, tools);
     case "availability":
       return availability(route, tools);
     case "hold":

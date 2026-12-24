@@ -68,6 +68,7 @@ export function registerAi(app: App) {
         actor,
         deps.now(),
         deps.discovery,
+        deps.semantic,
       );
       return streamSSE(c, async (stream) => {
         const abort = new AbortController();

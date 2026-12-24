@@ -112,7 +112,7 @@ export async function availabilityFor(
   return out;
 }
 
-async function summaries(
+export async function editionSummaries(
   db: Db,
   rows: (typeof edition.$inferSelect)[],
 ): Promise<EditionSummary[]> {
@@ -146,14 +146,22 @@ async function summaries(
 export interface SearchInput extends PageRequest {
   libraryId: string;
   q: string;
+  /**
+   * Work ids close in meaning to the query, closest first. Asked only when the words themselves
+   * match little, so most searches never spend an embedding.
+   */
+  semantic?: ((q: string) => Promise<string[]>) | undefined;
   /** Write the anonymised search log (first page only). */
   log?: boolean | undefined;
   now?: Date | undefined;
 }
 
+/** Below this many word matches, meaning is consulted too. */
+export const SEMANTIC_BELOW = 8;
+
 /**
- * Keyword (weighted full-text) plus trigram search over this library's editions. All user text is
- * bound as parameters. Semantic search and rank fusion with the discovery index come later.
+ * Keyword (weighted full-text) plus trigram search over this library's editions, followed by works
+ * close in meaning when the words match little. All user text is bound as parameters.
  */
 export async function searchCatalog(
   db: Db,
@@ -202,21 +210,62 @@ export async function searchCatalog(
   }
 
   const page = hits.slice(0, limit);
+  // Meaning only adds to a short first page: words the reader typed always come first. The log above
+  // keeps the word count, so "nothing found" still tells the librarians what to buy.
+  const extra =
+    input.semantic && offset === 0 && total < SEMANTIC_BELOW && total < limit
+      ? await semanticIds(
+          db,
+          input.libraryId,
+          await input.semantic(q),
+          new Set(page.map((h) => h.id)),
+          limit - page.length,
+        )
+      : [];
+  for (const id of extra) page.push({ id, keyword: 0, fuzzy: 0, total });
   const ids = page.map((h) => h.id);
   const rows = ids.length
     ? await db.select().from(edition).where(inArray(edition.id, ids))
     : [];
-  const byId = new Map((await summaries(db, rows)).map((s) => [s.id, s]));
+  const byId = new Map(
+    (await editionSummaries(db, rows)).map((s) => [s.id, s]),
+  );
   const items = page.flatMap((h) => {
     const s = byId.get(h.id);
     return s ? [{ ...s, score: Number(h.keyword) * 2 + Number(h.fuzzy) }] : [];
   });
   return {
     items,
-    total,
+    total: total + extra.length,
     nextCursor:
       hits.length > limit ? encodeCursor({ o: offset + limit }) : null,
   };
+}
+
+/** This library's editions of the works given, in their order, leaving out ones already shown. */
+async function semanticIds(
+  db: Db,
+  libraryId: string,
+  workIds: string[],
+  shown: Set<string>,
+  room: number,
+): Promise<string[]> {
+  if (workIds.length === 0) return [];
+  const rows = await db
+    .select({ id: edition.id, workId: edition.workId })
+    .from(edition)
+    .where(
+      and(eq(edition.libraryId, libraryId), inArray(edition.workId, workIds)),
+    );
+  const done = new Set(
+    rows.filter((r) => shown.has(r.id)).map((r) => r.workId),
+  );
+  const out: string[] = [];
+  for (const workId of workIds) {
+    const e = rows.find((r) => r.workId === workId);
+    if (e && !done.has(workId) && out.length < room) out.push(e.id);
+  }
+  return out;
 }
 
 export async function getEdition(
@@ -229,7 +278,7 @@ export async function getEdition(
     .select()
     .from(edition)
     .where(and(eq(edition.id, editionId), eq(edition.libraryId, libraryId)));
-  const [s] = await summaries(db, rows);
+  const [s] = await editionSummaries(db, rows);
   if (!s) throw new DomainError("not_found");
   return s;
 }
@@ -267,7 +316,7 @@ export async function listEditions(
     .limit(limit + 1);
   const page = toPage(rows, limit, (e) => ({ title: e.title, id: e.id }));
   return {
-    items: await summaries(db, page.items),
+    items: await editionSummaries(db, page.items),
     nextCursor: page.nextCursor,
   };
 }
@@ -304,7 +353,7 @@ export async function getWork(
     now,
     editionIds: rows.map((r) => r.id),
   });
-  const editions = await summaries(db, rows);
+  const editions = await editionSummaries(db, rows);
   const availability = editions.reduce<Availability>(
     (a, e) => ({
       copies: a.copies + e.availability.copies,

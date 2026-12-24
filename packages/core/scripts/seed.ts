@@ -52,8 +52,9 @@ if (process.env.DATABASE_URL_DISCOVERY) {
           title: sql`excluded.title`,
           authors: sql`excluded.authors`,
           authorLine: sql`excluded.author_line`,
-          subjects: sql`excluded.subjects`,
-          subjectLine: sql`excluded.subject_line`,
+          // Works matched to Open Library keep the subjects the pipeline merged in.
+          subjects: sql`case when ${work.olWorkId} is null then excluded.subjects else ${work.subjects} end`,
+          subjectLine: sql`case when ${work.olWorkId} is null then excluded.subject_line else ${work.subjectLine} end`,
           updatedAt: sql`now()`,
         },
       });

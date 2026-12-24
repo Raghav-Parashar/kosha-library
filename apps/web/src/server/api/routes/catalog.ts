@@ -33,9 +33,9 @@ export function registerCatalog(app: App) {
       method: "get",
       path: "/search",
       tags: ["Catalogue"],
-      summary: "Keyword and trigram search over this library's editions",
+      summary: "Search over this library's editions",
       description:
-        "Typo-tolerant. Queries are logged anonymously (text, result count and day only). Semantic search comes later.",
+        "Typo-tolerant. Queries are logged anonymously (text, result count and day only). When the words match little and embeddings are configured, books close in meaning follow.",
       request: {
         query: PageQuery.extend({
           q: z.string().trim().min(1).max(200).openapi({ example: "malgudi" }),
@@ -55,6 +55,7 @@ export function registerCatalog(app: App) {
         cursor,
         limit,
         now: c.get("deps").now(),
+        semantic: c.get("deps").semantic,
       });
       return c.json(toJson(res) as never, 200);
     },

@@ -68,6 +68,12 @@ export function fakeTools(over: Partial<LibrarianTools> = {}) {
             : { lowDays: 9, highDays: 16, isDemo: true },
       };
     },
+    async similarWorks(workId) {
+      calls.push(`similar:${workId}`);
+      return workId === ROBOT.workId
+        ? [{ card: KLARA, sameAuthor: false, sharedSubjects: ["Robots"] }]
+        : [];
+    },
     async myLoans() {
       calls.push("loans");
       return LOANS;

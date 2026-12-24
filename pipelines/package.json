@@ -1,0 +1,28 @@
+{
+  "name": "@kosha/pipelines",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Offline jobs, run on the owner's laptop: Open Library facts and embeddings for the discovery database.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "import": "tsx src/import.ts",
+    "embed": "tsx src/embed.ts"
+  },
+  "dependencies": {
+    "@kosha/ai": "workspace:*",
+    "@kosha/db": "workspace:*",
+    "drizzle-orm": "0.45.4"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-pgvector": "0.1.3",
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "tsx": "4.23.16",
+    "typescript": "^5",
+    "vitest": "5.1.2"
+  }
+}

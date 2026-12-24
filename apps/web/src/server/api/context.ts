@@ -22,6 +22,8 @@ export interface ApiDeps {
   librarySlug: string;
   trustedOrigins: string[];
   cronSecret: string | undefined;
+  /** Work ids close in meaning to a query. Absent: search goes by words alone. */
+  semantic?: ((q: string) => Promise<string[]>) | undefined;
   /** Sends one notice. Absent: notices wait in the outbox. */
   sendNotice?: Sender | undefined;
   now: () => Date;

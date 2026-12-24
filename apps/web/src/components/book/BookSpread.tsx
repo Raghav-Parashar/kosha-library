@@ -91,7 +91,12 @@ export function BookSpread({
             <span className="book-label">Subjects</span> {subjects.join(" · ")}
           </p>
         )}
-        {description && <p className="book-description">{description}</p>}
+        {description && (
+          <>
+            <p className="book-description">{description}</p>
+            <p className="book-note">Description from Open Library</p>
+          </>
+        )}
       </section>
 
       <section

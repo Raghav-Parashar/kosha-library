@@ -2,6 +2,7 @@
 // See docs/superpowers/specs/2026-12-10-search-ask-kosha-design.md.
 
 export * from "./breaker";
+export * from "./embeddings";
 export * from "./librarian";
 export * from "./prompt";
 export * from "./providers";

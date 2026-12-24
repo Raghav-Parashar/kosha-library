@@ -22,9 +22,11 @@ import {
   listLoans,
   loadLibrary,
   searchCatalog,
+  similarWorks,
 } from "@kosha/core";
 import { type DiscoveryDb, work } from "@kosha/db";
 import { eq } from "drizzle-orm";
+import { nearestWorks } from "./semantic";
 
 const toCard = (e: EditionSummary): BookCard => ({
   workId: e.workId,
@@ -53,6 +55,7 @@ export function librarianToolsFor(
   actor: Actor,
   now: Date,
   discovery: DiscoveryDb | null,
+  semantic?: (q: string) => Promise<string[]>,
 ): LibrarianTools {
   const loanRefs = new Map<string, string>();
 
@@ -95,8 +98,19 @@ export function librarianToolsFor(
         q: query,
         limit,
         now,
+        semantic,
       });
       return r.items.map(toCard);
+    },
+
+    async similarWorks(workId, limit) {
+      const found = await similarWorks(db, {
+        libraryId: actor.libraryId,
+        workId,
+        near: await nearestWorks(discovery, workId),
+        limit,
+      });
+      return found.map((f) => ({ card: toCard(f.edition), ...f.why }));
     },
 
     async getWork(workId): Promise<WorkDetail | null> {

@@ -229,7 +229,7 @@ curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)
 
 - **Proposals.** `propose_hold` and `propose_renewal` write a pending `ai_action` row and return its id and the slip. It expires 30 minutes after creation. Confirm runs the hold or renewal with the session's actor, only for that member's own action (another's answers `not_found`), and counts against the demo write cap. Cancel is "Not now".
 - **PII allow-list.** A model sees only the system instructions, the member's own words (sanitised; the last 4 history turns, with titles in place of book tokens) and tool data built from an allow-list of fields: book id, title, author, year, call number and counts; for loans, a per-turn ref (`L1`…), title, due date and overdue flag. No name, email or member id reaches a model, and no tool takes one. Book metadata is stripped of HTML and control characters.
-- **Tools.** `search_catalog` (at most 5 books to the model), `check_availability`, `my_loans` (the signed-in member's own loans only), `propose_hold` and `propose_renewal`; at most 4 calls and 3 steps per turn. `get_work` is held back until the Open Library pipeline fills the discovery data.
+- **Tools.** `search_catalog` (at most 5 books to the model), `check_availability`, `my_loans` (the signed-in member's own loans only), `propose_hold` and `propose_renewal`; at most 4 calls and 3 steps per turn. `get_work` (subjects and a short description) and `similar_works` read the discovery data where there is any.
 
 ## Guards
 
@@ -249,8 +249,19 @@ curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)
 
 Every step can run again safely. Demo personas, unverified addresses and notices that are no longer true are marked in `notification.skipped_reason` and never sent; a failed send stays for the next day. The notice id goes to Resend as an idempotency key.
 
+## Discovery pipelines and semantic search
+
+`pipelines/` holds jobs run by hand on a laptop. Both can be stopped and run again.
+
+- `pnpm pipeline:import` matches each work to Open Library, one request a second. The title and the first author's surname must agree; otherwise the work is left as it is. It adds the Open Library id, cover id, popularity, description and extra subjects. Our own title, authors and year always stand.
+- `pnpm pipeline:embed` makes a vector per work with `bge-small-en-v1.5` on Cloudflare Workers AI. It needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (free). Queries use the same model.
+
+**Search** goes by words first. When fewer than 8 books match, books close in meaning follow. Without Cloudflare's settings, or if it takes over 700 ms, search goes by words alone. The search log keeps the word count, so a miss is still a miss for "buy next". `MAX_DISTANCE` in `server/semantic.ts` is a starting value that has not been tuned on real vectors yet.
+
+**Something like…** (`similarWorks` in core, the `similar_works` tool and the template answer) ranks held books by shared author and subjects, joined by reciprocal rank with the nearest vectors when they exist.
+
 ## Left for later phases
 
-- Semantic search (query embeddings plus `work_embedding`) and reciprocal-rank fusion with the keyword and trigram results; age-band filtering inside the query.
-- The pipelines that fill the discovery database from Open Library (real work ids, ISBNs, covers, descriptions) and compute `work_sim`.
-- Semantic tools for the librarian (`get_work` with subjects and descriptions, `similar_works`) and the answer cache, once the pipelines above exist.
+- Age-band filtering inside the query, and the answer cache.
+- `work_sim` (borrowed-together scores): the demo's loans are invented, so the scores would be too.
+- ISBNs from Open Library: a work has many editions, and nothing says which one a copy is.
