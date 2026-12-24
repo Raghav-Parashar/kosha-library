@@ -260,6 +260,10 @@ Every step can run again safely. Demo personas, unverified addresses and notices
 
 **Something like…** (`similarWorks` in core, the `similar_works` tool and the template answer) ranks held books by shared author and subjects, joined by reciprocal rank with the nearest vectors when they exist.
 
+## Catalogue over MCP
+
+`POST /api/v1/mcp` lets other assistants look things up (MCP over streamable HTTP, stateless). It has three read-only tools: `search_catalog`, `get_book` and `similar_books`. They return what the website shows without signing in. The endpoint ignores any session, so it can't reach loans, holds, fines or members. Limit: 60 requests a minute per IP address.
+
 ## Left for later phases
 
 - Age-band filtering inside the query, and the answer cache.

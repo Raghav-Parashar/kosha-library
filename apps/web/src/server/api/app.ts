@@ -13,6 +13,7 @@ import { registerCatalog } from "./routes/catalog";
 import { registerCirculation } from "./routes/circulation";
 import { registerDesk } from "./routes/desk";
 import { registerDrafts } from "./routes/drafts";
+import { registerMcp } from "./routes/mcp";
 import { registerPrivacy } from "./routes/privacy";
 import { registerReports } from "./routes/reports";
 import { registerSystem } from "./routes/system";
@@ -84,6 +85,7 @@ export function createApi(deps: ApiDeps): App {
   registerPrivacy(app);
   registerReports(app);
   registerAi(app);
+  registerMcp(app);
 
   app.notFound((c) =>
     problemResponse({
