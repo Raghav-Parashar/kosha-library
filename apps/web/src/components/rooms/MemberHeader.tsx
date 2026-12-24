@@ -19,7 +19,8 @@ export function MemberHeader({
     | "ask"
     | "book"
     | "privacy"
-    | "collections";
+    | "collections"
+    | "walk";
   memberName?: string;
 }) {
   return (
@@ -64,6 +65,13 @@ export function MemberHeader({
             className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
           >
             Collections
+          </Link>
+          <Link
+            href="/walk"
+            aria-current={current === "walk" ? "page" : undefined}
+            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-ink sm:px-2.5 no-underline aria-[current=page]:shadow-[inset_0_-2px_0_var(--marigold)]"
+          >
+            The stacks
           </Link>
           <Link
             href="/ask"

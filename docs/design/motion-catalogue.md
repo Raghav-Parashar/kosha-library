@@ -242,10 +242,15 @@ Runs when a room's view first crosses 45% visibility. The delay `d` starts at 12
 - **Calendar day** (notice board): the cell fills `#f6d9d4` and gets a `CLOSED` stamp (mono 700 8px, rotate −8°).
 - **Order / Confirm purchase**: a `PURCHASE SLIP FILED` or `ORDER FILED · date` stamp.
 
-## Stacks walk (CSS preview now, three.js later)
+## Stacks walk (the artifact's CSS preview; built in three.js, see the end)
 - Section height `460vh`, sticky, `perspective: 620px; perspective-origin: 50% 45%`.
 - `p += (progress − p) × .1`; `walk = ease(clamp(p/.8))`; `turn = ease(clamp((p − .72)/.28))`.
 - World transform: `translateZ(620px) rotateY(−24·turn°) translateZ(1720·walk − 620 px)`.
 - Target spine glow opacity: `.15 + .85·clamp((p − .35)/.3)`.
 - Caption cards switch at p = .35 and .72.
 - Fog: `radial-gradient(circle at 50% 45%, rgba(14,11,7,.96) 0, rgba(14,11,7,.6) 9%, transparent 34%)`, plus a vignette.
+- **⚠ Built (Walk the shelves, `/walk`):** a three.js aisle, loaded only when the room opens. Every classed book the library holds stands in call-number order at eye level with its title in gilt; each Dewey hundred starts a bay with a sign. The untitled dark volumes on the other shelves are decoration, and the page says so. Kept from the preview: the 460vh section, the follow of a tenth per frame (made independent of frame rate), `walkUntil`, `turnFrom`, the 24° turn, and the glow from .15 to 1.
+  - Lights come on bay by bay (`stacks.lights`: 160 ms apart, 700 ms each). The cursor looks around up to 9° across and 5° up and down (`stacks.look`).
+  - **Changed:** the preview had one target at the end. Here any search lights its books, from Ask ("See these on the shelves") or the room's own box; the view turns up to 24° toward a lit book as you come alongside, and the glow grows with nearness rather than scroll. With nothing lit it turns at the end of the aisle, as before. A pointed-at book slides 5 cm out.
+  - Nothing is drawn while nothing moves. Under reduced motion the lights are on, the page doesn't scroll-walk, and the class buttons cut straight to a bay.
+  - The canvas is never the only way in: results are links and buttons, and the shelf list below holds every book. Without WebGL the room is the search and that list.

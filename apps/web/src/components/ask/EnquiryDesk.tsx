@@ -542,6 +542,14 @@ export function EnquiryDesk({
           ))}
         </fieldset>
         {!inline && cardList}
+        {trimmed && searchedFor === trimmed && shownCards.length > 0 && (
+          <Link
+            href={`/walk?${new URLSearchParams({ q: trimmed })}`}
+            className="desk-walk"
+          >
+            See these on the shelves
+          </Link>
+        )}
         {trimmed && searchedFor === trimmed && shownCards.length === 0 && (
           <p className="mt-2 mb-0 text-[14px] text-[#f3ebdd] max-sm:text-ink">
             No cards in the drawer for that yet. Press Enter to ask the
