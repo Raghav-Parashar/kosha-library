@@ -78,13 +78,17 @@ export function cleanDescription(raw: unknown): string | null {
         ? (raw as { value: unknown }).value
         : null;
   if (typeof value !== "string") return null;
+  // A block quote is someone else's text about the book, not the book's own description.
+  if (/^\s*>/.test(value)) return null;
   let s = (value.split(/\r?\n\s*-{3,}/)[0] ?? "")
     .replace(/<[^>]*>/g, " ")
     .replace(/\(?\[source\](\[\d+\]|\([^)]*\))?\)?\.?/gi, " ")
     .replace(/^\s*\[\d+\]:.*$/gm, " ")
     .replace(/\[([^\]]+)\](\([^)]*\)|\[[^\]]*\])/g, "$1")
+    .replace(/\[\d+\]/g, "")
     .replace(/https?:\/\/\S+/g, " ")
-    .replace(/[*_`#]+/g, "")
+    .replace(/\s*--\s*(back cover|publisher.*|provided by.*)?\s*$/i, "")
+    .replace(/[*_`]+|#(?!\d)/g, "")
     .replace(/[\p{Cc}\p{Cf}]/gu, (c) => (/\s/.test(c) ? " " : ""))
     .replace(/\s+/g, " ")
     .trim();
@@ -97,7 +101,7 @@ export function cleanDescription(raw: unknown): string | null {
   return s.length >= 40 && !/^\p{Ll}/u.test(s) ? s : null;
 }
 
-/** Ours first, then theirs: no codes, lists, long strings or repeats. */
+/** Ours first, then theirs: no codes, lists, long strings, repeats or accented (non-English) headings. */
 export function mergeSubjects(ours: string[], theirs: string[]): string[] {
   const out = [...ours];
   const seen = new Set(ours.map(plain));
@@ -113,7 +117,7 @@ export function mergeSubjects(ours: string[], theirs: string[]): string[] {
       s.length > 40 ||
       seen.has(k) ||
       ["fiction", "literature", "english literature", "history"].includes(k) ||
-      /[:=<>_[\]]|^fiction,|\d{3,}|--|,.*,/.test(s) ||
+      /[:=<>_[\]]|^fiction,|\d{3,}|--|,.*,| [-/] |\s{2}|[^ -~]/.test(s) ||
       /\b(accessible|protected daisy|in library|large type|reviewed|bestseller|nyt|open library|overdrive|general|classics?|textbooks?)\b/i.test(
         s,
       )

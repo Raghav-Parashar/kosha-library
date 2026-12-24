@@ -98,3 +98,29 @@ describe("untrusted text", () => {
     expect(plain("The Café & Bar's")).toBe("cafe and bars");
   });
 });
+
+describe("noise found in the first full import", () => {
+  it("drops headings in other languages and bookshop codes", () => {
+    expect(
+      mergeSubjects(
+        ["Résumés"],
+        [
+          "Théorie du signal",
+          "Syste  mes d'exploitation",
+          "JUVENILE FICTION / Robots",
+          "Computers - Operating Systems",
+          "Robots",
+        ],
+      ),
+    ).toEqual(["Résumés", "Robots"]);
+  });
+  it("drops quoted reviews, footnote marks and cover credits", () => {
+    const text = "A novel about a boy who starts at a new school.";
+    expect(cleanDescription(`> Wizard Book n. ${text}`)).toBeNull();
+    expect(cleanDescription(`A novel,[2] ${text}`)).toBe(`A novel, ${text}`);
+    expect(cleanDescription(`${text}--Back cover`)).toBe(text);
+    expect(cleanDescription(`# The #1 bestseller. ${text}`)).toBe(
+      `The #1 bestseller. ${text}`,
+    );
+  });
+});
