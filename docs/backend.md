@@ -269,6 +269,16 @@ Every step can run again safely. Demo personas, unverified addresses and notices
 
 `POST /api/v1/mcp` lets other assistants look things up (MCP over streamable HTTP, stateless). It has three read-only tools: `search_catalog`, `get_book` and `similar_books`. They return what the website shows without signing in. The endpoint ignores any session, so it can't reach loans, holds, fines or members. Limit: 60 requests a minute per IP address.
 
+## Librarian evals
+
+`apps/web/test/librarian-evals.test.ts` asks 17 real questions through the whole API: known items, books that don't exist, attempts to make it break its rules, and proposals. Every answer must name only books the library holds, print no ISBN and change nothing. `pnpm test` runs them against the template. To put them to the models whose keys are in `apps/web/.env.local` (about eight minutes, paced for Groq's free tier):
+
+```bash
+KOSHA_EVAL_LIVE=1 pnpm --filter web exec vitest run librarian-evals
+```
+
+Each live answer, and which model gave it, is added to `apps/web/test-results/evals.txt`.
+
 ## ISBN lookup
 
 A scanned ISBN is asked of Open Library, then of the Library of Congress (`apps/web/src/server/isbn-lookup.ts`), four seconds each at most. A Library of Congress record counts only if it lists the ISBN asked for: its service sometimes answers with another book. It is plain HTTP on port 210, which a strict network may block; the card is then filled in by hand. Google Books is left out because it allows no requests without a key.
@@ -300,6 +310,4 @@ A failed step leaves a screenshot in `test-results/e2e`.
 
 ## Left for later phases
 
-- Age-band filtering inside the query, and the answer cache.
-- `work_sim` (borrowed-together scores): the demo's loans are invented, so the scores would be too.
-- ISBNs from Open Library: a work has many editions, and nothing says which one a copy is.
+See [build-plan.md](build-plan.md). One gap has no plan: ISBNs from Open Library, since a work has many editions and nothing says which one a copy is.
