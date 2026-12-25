@@ -44,6 +44,17 @@ jobs:
       - run: pnpm build
       - run: pnpm e2e
 
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t kosha .
+      # No database: /health still answers, and the prerendered cover is served.
+      - run: |
+          docker run -d --name kosha -p 3000:3000 kosha
+          curl -sf --retry 20 --retry-delay 1 --retry-all-errors localhost:3000/api/v1/health
+          curl -sf localhost:3000/ | grep -q "Kosha"
+
   secrets:
     runs-on: ubuntu-latest
     steps:

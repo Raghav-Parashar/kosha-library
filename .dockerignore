@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/.env*
+!.env.example
+.git
+.claude
+.superpowers
+.playwright-mcp
+docs
+legacy
+test-results
+apps/web/public/zxing
+pipelines/data
+**/*.tsbuildinfo

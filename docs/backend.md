@@ -288,6 +288,8 @@ Staff only, on the catalogue drafts page. MARC 21 in ISO 2709 files (`.mrc`), UT
 
 A failed step leaves a screenshot in `test-results/e2e`.
 
+`node tools/e2e/speed.mjs <address>` measures loading on a throttled phone and a laptop: paint, layout shift, blocking time and script weight. On 25 December 2026 the largest paint was about 1.1 s on the phone and 0.35 s on the laptop, for the cover and Home. It is not a Lighthouse score.
+
 ## Security headers
 
 `apps/web/next.config.ts` sends a Content-Security-Policy, `nosniff`, a frame ban, a referrer policy, a permissions policy (camera only) and HSTS on every response. Pages are prerendered, so they can't carry a per-request nonce and inline scripts stay allowed; scripts, connections, forms and frames are otherwise limited to this origin.
