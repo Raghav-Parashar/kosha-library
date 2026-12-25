@@ -1,8 +1,9 @@
 // The AI librarian (spec §4). Chat streams over SSE; only the member's own confirm runs a proposal.
 import { createRoute, z } from "@hono/zod-openapi";
-import { runLibrarian } from "@kosha/ai";
+import { runLibrarian, type Source } from "@kosha/ai";
 import { cancelProposal, confirmProposal } from "@kosha/core";
 import { streamSSE } from "hono/streaming";
+import { auditedTools } from "../../audited-tools";
 import { librarianToolsFor } from "../../librarian-tools";
 import type { App } from "../context";
 import {
@@ -63,16 +64,21 @@ export function registerAi(app: App) {
       // The template answer itself has no budget: only live model turns spend one.
       const live = mode !== "template" && deps.librarian.providers.length > 0;
       const overBudget = live && (await spendAiTurn(c, actor));
-      const tools = librarianToolsFor(
+      const { tools, record } = auditedTools(
+        librarianToolsFor(
+          deps.db,
+          actor,
+          deps.now(),
+          deps.discovery,
+          deps.semantic,
+        ),
         deps.db,
         actor,
-        deps.now(),
-        deps.discovery,
-        deps.semantic,
       );
       return streamSSE(c, async (stream) => {
         const abort = new AbortController();
         stream.onAbort(() => abort.abort());
+        let source: Source | "stopped" = "stopped";
         try {
           for await (const ev of runLibrarian({
             providers: deps.librarian.providers,
@@ -84,6 +90,7 @@ export function registerAi(app: App) {
             forceTemplate: mode === "template" || overBudget,
             signal: abort.signal,
           })) {
+            if (ev.type === "done") source = ev.source;
             await stream.writeSSE({ event: ev.type, data: JSON.stringify(ev) });
           }
         } catch (err) {
@@ -101,6 +108,8 @@ export function registerAi(app: App) {
             event: "done",
             data: JSON.stringify({ type: "done", source: "template" }),
           });
+        } finally {
+          await record(source);
         }
       }) as never;
     },

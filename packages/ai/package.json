@@ -19,7 +19,9 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.126",
+    "@ai-sdk/google": "4.0.149",
     "@ai-sdk/groq": "4.0.100",
+    "@ai-sdk/openai-compatible": "3.0.112",
     "ai": "7.1.16",
     "zod": "4.6.7"
   }

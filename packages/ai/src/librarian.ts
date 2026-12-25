@@ -11,6 +11,7 @@ import {
 import { INSTRUCTIONS, modelMessages } from "./prompt";
 import type { ProviderEntry } from "./providers";
 import { type Route, routeMessage } from "./router";
+import { CARE_REPLY, needsCare } from "./safety";
 import { cleanText, LIMITS } from "./sanitise";
 import { templateAnswer } from "./template";
 import { referencedIds, TokenFilter } from "./tokens";
@@ -213,11 +214,23 @@ export async function* runLibrarian(
   o: LibrarianOptions,
 ): AsyncGenerator<LibrarianEvent> {
   const message = cleanText(o.message, LIMITS.text);
+  if (needsCare(message)) {
+    yield { type: "intent", intent: "general" };
+    yield { type: "cards", items: [] };
+    yield { type: "text", delta: CARE_REPLY };
+    yield { type: "done", source: "template" };
+    return;
+  }
   const route = routeMessage(message);
   yield { type: "intent", intent: route.intent };
 
   if (!o.forceTemplate) {
+    // Providers that hang one after another must not keep the reader waiting: no new one is tried
+    // once the first two could have timed out, and the template answers.
+    const { firstChunkMs } = o.timeouts ?? TIMEOUTS;
+    const started = Date.now();
     for (const p of o.providers) {
+      if (Date.now() - started >= 2 * firstChunkMs) break;
       if (!o.breaker.canTry(p.name)) continue;
       const state = newTurnState();
       // Echoing a date the member wrote is no invention, but only exactly as written.

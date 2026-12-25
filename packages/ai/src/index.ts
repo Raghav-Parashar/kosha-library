@@ -7,6 +7,7 @@ export * from "./librarian";
 export * from "./prompt";
 export * from "./providers";
 export * from "./router";
+export * from "./safety";
 export * from "./sanitise";
 export * from "./template";
 export * from "./tokens";

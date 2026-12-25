@@ -3,7 +3,7 @@
 export * from "./actor";
 export * from "./book";
 export * from "./catalog";
-export { type Db, inTransaction, loadLibrary } from "./context";
+export { audit, type Db, inTransaction, loadLibrary } from "./context";
 export * from "./daily";
 export * from "./dates";
 export * from "./desk";

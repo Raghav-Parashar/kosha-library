@@ -10,7 +10,7 @@ export type Intent =
   | "renew"
   | "general";
 
-export type Source = "claude" | "groq" | "template";
+export type Source = "claude" | "groq" | "gemini" | "cloudflare" | "template";
 
 export interface Availability {
   copies: number;

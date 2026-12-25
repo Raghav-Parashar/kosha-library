@@ -1,6 +1,6 @@
 import { CircuitBreaker } from "@kosha/ai";
 import { rateLimited, scriptedModel } from "@kosha/ai/testing";
-import { aiAction, member, user } from "@kosha/db";
+import { aiAction, auditLog, member, user } from "@kosha/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryRateLimiter } from "@/server/api/rate-limit";
@@ -65,6 +65,28 @@ describe("POST /ai/chat", () => {
         "/api/v1/ai/actions/{id}/cancel",
       ]),
     );
+  });
+});
+
+describe("the audit log", () => {
+  it("records which tools ran and the slip, never the question or the book", async () => {
+    const r = await ask(h, aisha, "Can I reserve Atomic Habits?");
+    const proposal = r.events.find((e) => e.event === "proposal")?.data
+      .proposal;
+    const rows = await h.db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "ai.tools"));
+    const row = rows.at(-1);
+    expect(row?.actorMemberId).toBeTruthy();
+    expect(row?.detail).toMatchObject({ source: "template" });
+    const calls = (row?.detail as { calls?: unknown[] } | undefined)?.calls;
+    expect(calls).toContainEqual({
+      tool: "proposeHold",
+      ok: true,
+      actionId: proposal.actionId,
+    });
+    expect(JSON.stringify(rows)).not.toMatch(/atomic|reserve/i);
   });
 });
 

@@ -41,6 +41,8 @@ const SOURCE_LINE: Record<Source, string> = {
   template: "Kosha’s quick answer · library catalogue only",
   groq: "Answered with Groq · library catalogue only",
   claude: "Answered with Claude · library catalogue only",
+  gemini: "Answered with Gemini · library catalogue only",
+  cloudflare: "Answered with Workers AI · library catalogue only",
 };
 
 const TOO_QUICK = "You’re asking quickly. Give it a minute.";
