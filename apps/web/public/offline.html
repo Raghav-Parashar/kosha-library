@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline · Kosha Library</title>
+    <style>
+      body {
+        display: grid;
+        place-content: center;
+        min-height: 100vh;
+        margin: 0;
+        padding: 24px;
+        background: #3a2a1c;
+        color: #1c1a17;
+        font: 17px/1.5 Georgia, serif;
+      }
+      main {
+        max-width: 420px;
+        padding: 28px;
+        border-top: 3px solid #8e2f2a;
+        border-radius: 4px;
+        background: #f7eedb;
+      }
+      button {
+        min-height: 44px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 6px;
+        background: #123f3d;
+        color: #f3ebdd;
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>You’re offline</h1>
+      <p>
+        The library needs a connection to show what’s on the shelf. Nothing you
+        borrowed has changed.
+      </p>
+      <!-- Submits to the address that failed, with no script. -->
+      <form><button type="submit">Try again</button></form>
+    </main>
+  </body>
+</html>

@@ -7,7 +7,8 @@ import { MOTION } from "@/design/motion";
  * Global page chrome, mounted once in the root layout:
  * - the scroll ribbon hanging from the top right (page progress),
  * - gilt that catches the light at the cursor (`--gx`),
- * - paper grain switched off on low-end devices.
+ * - paper grain switched off on low-end devices,
+ * - the offline page (public/sw.js), in production only.
  */
 export function PageChrome() {
   const ribbon = useRef<HTMLElement>(null);
@@ -59,6 +60,12 @@ export function PageChrome() {
       removeEventListener("resize", schedule);
       removeEventListener("pointermove", onPointer);
     };
+  }, []);
+
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production") return;
+    // Offline support is an extra: a browser that refuses it still gets the whole library.
+    navigator.serviceWorker?.register("/sw.js").catch(() => undefined);
   }, []);
 
   return <i ref={ribbon} className="scroll-ribbon" aria-hidden="true" />;

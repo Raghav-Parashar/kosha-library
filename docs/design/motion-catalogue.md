@@ -254,3 +254,9 @@ Runs when a room's view first crosses 45% visibility. The delay `d` starts at 12
   - **Changed:** the preview had one target at the end. Here any search lights its books, from Ask ("See these on the shelves") or the room's own box; the view turns up to 24° toward a lit book as you come alongside, and the glow grows with nearness rather than scroll. With nothing lit it turns at the end of the aisle, as before. A pointed-at book slides 5 cm out.
   - Nothing is drawn while nothing moves. Under reduced motion the lights are on, the page doesn't scroll-walk, and the class buttons cut straight to a bay.
   - The canvas is never the only way in: results are links and buttons, and the shelf list below holds every book. Without WebGL the room is the search and that list.
+
+**⚠ Built (command drawer, ⌘K or Ctrl+K):** DESIGN.md §6 asks for the palette as a card drawer; the artifact has none. An oak drawer with a brass holder drops 16 px into place over `DURATION.ui` with `EASE.arrive`; none under reduced motion.
+
+**⚠ Built (404, error and offline pages):** one catalogue card on the oak desk, with no motion.
+
+**⚠ Changed (Acquisitions):** the five hold stacks share the paper's width with a gap of 24 px at most. At 110 px each with 40 px gaps, the fifth ran off the paper.

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { KoshaLockup } from "@/components/brand/KoshaMark";
+import { CommandPalette } from "@/components/chrome/CommandPalette";
 import { HEADER_H } from "./MemberHeader";
 import { ScrollCurrentIntoView } from "./ScrollCurrentIntoView";
 import { SignOutButton } from "./SignOutButton";
@@ -30,17 +31,14 @@ export function StaffHeader({
       style={{ height: HEADER_H }}
     >
       <div className="mx-auto flex h-full max-w-[1320px] items-center gap-2 px-[max(5vw,16px)] sm:gap-5">
-        <Link
-          href="/"
-          className="shrink-0 text-ink no-underline"
-          aria-label="Kosha Library, back to the cover"
-        >
+        <Link href="/" className="shrink-0 text-ink no-underline">
           <KoshaLockup
             markSize={34}
             sub="Central Library"
             subClassName="max-sm:hidden"
             wordClassName="max-sm:sr-only"
           />
+          <span className="sr-only">, back to the cover</span>
         </Link>
         <nav
           aria-label="Desk rooms"
@@ -115,6 +113,7 @@ export function StaffHeader({
         </nav>
         <ScrollCurrentIntoView selector=".staff-nav" />
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+          <CommandPalette staff />
           <SignOutButton />
         </div>
       </div>
