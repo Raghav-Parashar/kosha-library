@@ -75,9 +75,14 @@ export function ReportsView({ data }: { data: ReportsData }) {
             each book = one hold waiting per copy · from open holds and
             circulating copies
           </p>
+          {/* biome-ignore lint/a11y/useSemanticElements: a chart, not a set of form fields. */}
           <div
             ref={chart}
             className="stacks"
+            role="group"
+            aria-labelledby="stacks-h"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls sideways on a phone, so the keyboard must reach it.
+            tabIndex={0}
             onPointerLeave={() => setTip(null)}
           >
             {data.buy.length === 0 && (

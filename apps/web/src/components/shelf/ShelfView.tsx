@@ -507,7 +507,7 @@ function ReservePocket({
             type="button"
             className="pocket-btn"
             onClick={() => setStep("confirm")}
-            aria-label={`Cancel your hold on ${hold.title}`}
+            aria-label={`Cancel hold on ${hold.title}`}
             disabled={step === "gone"}
           >
             Cancel hold

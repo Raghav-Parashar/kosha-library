@@ -272,6 +272,21 @@ Staff only, on the catalogue drafts page. MARC 21 in ISO 2709 files (`.mrc`), UT
 - `GET /api/v1/catalog/export.mrc` downloads every edition with its copies. It holds no loans, holds or members. Names stay in direct order ("R. K. Narayan", first indicator 0), because guessing surnames would get some wrong.
 - Not read: MARC-8 text (refused with a message) and MARCXML.
 
+## End-to-end checks
+
+`pnpm e2e` (after `pnpm db:up` and `pnpm build`) creates two throwaway databases, starts the built app on port 3010 with every AI and email key blanked, and runs `tools/e2e/run.mjs` in headless Chrome. It takes about 20 seconds and drops the databases at the end. CI runs the same command. It covers:
+
+- the 60-second demo as Aisha, by pointer at 1440px and by keyboard with reduced motion at 390px;
+- Ravi's desk: the command centre, an ISBN draft, and the camera scanner starting under the Content-Security-Policy;
+- axe on 16 pages at both sizes (no serious or critical violations) and no sideways scrolling;
+- no page errors or blocked requests anywhere above.
+
+A failed step leaves a screenshot in `test-results/e2e`.
+
+## Security headers
+
+`apps/web/next.config.ts` sends a Content-Security-Policy, `nosniff`, a frame ban, a referrer policy, a permissions policy (camera only) and HSTS on every response. Pages are prerendered, so they can't carry a per-request nonce and inline scripts stay allowed; scripts, connections, forms and frames are otherwise limited to this origin.
+
 ## Left for later phases
 
 - Age-band filtering inside the query, and the answer cache.
