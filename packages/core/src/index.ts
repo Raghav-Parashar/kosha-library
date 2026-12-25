@@ -15,6 +15,7 @@ export * from "./holds";
 export * from "./loans";
 export {
   exportMarc,
+  fromMarcXml,
   importMarc,
   MARC_MAX_BYTES,
   type MarcImport,

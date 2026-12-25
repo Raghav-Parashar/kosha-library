@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { bookHref } from "@/components/book/href";
-import { mainEntry, post } from "@/components/drafts/shared";
+import { LOOKED_UP, mainEntry, post } from "@/components/drafts/shared";
 import { Stamp } from "@/components/paper/Stamp";
 import { prefersReducedMotion } from "@/design/animate";
 import { MOTION } from "@/design/motion";
@@ -116,7 +116,7 @@ export function ScanView({ data }: { data: DraftsData }) {
     setSheet(r.body);
     setSaid(
       r.body.source === "manual"
-        ? "Open Library had nothing for that ISBN. Fill the card in by hand."
+        ? "No catalogue we asked knew that ISBN. Fill the card in by hand."
         : `Draft ready: ${r.body.fields.title}. Check the dotted fields, then approve and add.`,
     );
   }
@@ -171,8 +171,8 @@ export function ScanView({ data }: { data: DraftsData }) {
         <h1 className="pscan-title">Scan to catalogue</h1>
         <p>
           A phone in the stacks: point it at a book’s barcode and the record is
-          drafted from Open Library. Dotted fields are Kosha’s estimates; check
-          them, say which shelf, and add it.
+          drafted from an open catalogue. Dotted fields are Kosha’s estimates;
+          check them, say which shelf, and add it.
         </p>
         <p>
           At the desk, the same drafts wait in{" "}
@@ -473,12 +473,11 @@ function ScanSheet({
   }
 
   const authors = f.authors.join(", ");
-  const head =
-    draft.source === "openlibrary"
-      ? `Draft ready${draft.lookupMs !== null ? ` · ${(draft.lookupMs / 1000).toFixed(1)} s` : ""} · Open Library`
-      : draft.source === "marc"
-        ? "Draft ready · MARC import"
-        : "Nothing found · fill in by hand";
+  const head = LOOKED_UP[draft.source]
+    ? `Draft ready${draft.lookupMs !== null ? ` · ${(draft.lookupMs / 1000).toFixed(1)} s` : ""} · ${LOOKED_UP[draft.source]}`
+    : draft.source === "marc"
+      ? "Draft ready · MARC import"
+      : "Nothing found · fill in by hand";
   return (
     <section
       ref={el}

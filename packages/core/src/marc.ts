@@ -182,6 +182,60 @@ export function fromMarc(fields: Field[]): {
   };
 }
 
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+const unescapeXml = (s: string) =>
+  s.replace(
+    /&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,4}));/gi,
+    (all, dec, hex, name) => {
+      if (name) return ENTITIES[name] ?? all;
+      const code = dec ? Number(dec) : Number.parseInt(hex, 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : "";
+    },
+  );
+
+/**
+ * The book in a MARCXML reply that carries this ISBN. A catalogue can answer an ISBN search with
+ * another book, so a record that doesn't list the number asked for is no answer.
+ */
+export function fromMarcXml(xml: string, isbn13: string): LookupResult | null {
+  for (const [, record = ""] of xml.matchAll(
+    /<record\b[^>]*>([\s\S]*?)<\/record>/g,
+  )) {
+    const fields: Field[] = [];
+    for (const [, attrs = "", body = ""] of record.matchAll(
+      /<(?:data|control)field\b([^>]*)>([\s\S]*?)<\/(?:data|control)field>/g,
+    )) {
+      const attr = (name: string) =>
+        new RegExp(`\\b${name}="([^"]*)"`).exec(attrs)?.[1] ?? "";
+      const tag = attr("tag");
+      fields.push({
+        tag,
+        ind: `${attr("ind1")}${attr("ind2")}`,
+        subs: tag.startsWith("00")
+          ? [["", unescapeXml(body)]]
+          : [
+              ...body.matchAll(
+                /<subfield\b[^>]*\bcode="(.)"[^>]*>([^<]*)<\/subfield>/g,
+              ),
+            ].map(([, code = "", value = ""]) => [code, unescapeXml(value)]),
+      });
+    }
+    const lists = fields.some(
+      (f) =>
+        f.tag === "020" &&
+        toIsbn13(first(f, "a").trim().split(/\s/)[0] ?? "") === isbn13,
+    );
+    if (lists) return fromMarc(fields).found;
+  }
+  return null;
+}
+
 export interface MarcImport {
   drafts: DraftView[];
   /** Records left out, by their place in the file (from 1), and why. */

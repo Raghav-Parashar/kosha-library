@@ -53,7 +53,7 @@ export interface DraftFields {
   olEditionId: string | null;
 }
 
-/** What an outside lookup (Open Library) found. Untrusted text: cleaned before it is stored. */
+/** What an outside lookup (Open Library, the Library of Congress) found. Untrusted text: cleaned before it is stored. */
 export interface LookupResult {
   title: string;
   subtitle?: string | null;
@@ -68,6 +68,8 @@ export interface LookupResult {
   olEditionId?: string | null;
   /** A class someone already assigned (MARC 082). Without one, Kosha estimates it. */
   callNumberClass?: string | null;
+  /** Which catalogue answered, when a lookup asks more than one. */
+  source?: "openlibrary" | "loc";
 }
 
 export type IsbnLookup = (isbn13: string) => Promise<LookupResult | null>;
@@ -293,7 +295,9 @@ export async function createDraft(
       .values({
         libraryId: actor.libraryId,
         isbn13,
-        source: found?.title ? (input.source ?? "openlibrary") : "manual",
+        source: found?.title
+          ? (found.source ?? input.source ?? "openlibrary")
+          : "manual",
         fields,
         estimated,
         lookupMs,

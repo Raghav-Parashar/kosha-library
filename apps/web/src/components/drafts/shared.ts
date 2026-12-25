@@ -34,3 +34,9 @@ export function mainEntry(author: string | undefined): string {
   const last = parts.pop();
   return parts.length ? `${last}, ${parts.join(" ")}` : (last ?? "");
 }
+
+/** The catalogues an ISBN is looked up in, by the draft's `source`. */
+export const LOOKED_UP: Record<string, string> = {
+  openlibrary: "Open Library",
+  loc: "Library of Congress",
+};

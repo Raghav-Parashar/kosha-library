@@ -27,7 +27,7 @@ export interface ApiDeps {
   /** Sends one notice. Absent: notices wait in the outbox. */
   sendNotice?: Sender | undefined;
   now: () => Date;
-  /** ISBN lookup for catalogue drafts (Open Library in production). Absent: nothing is found. */
+  /** ISBN lookup for catalogue drafts (see server/isbn-lookup.ts). Absent: nothing is found. */
   isbnLookup?: IsbnLookup;
 }
 

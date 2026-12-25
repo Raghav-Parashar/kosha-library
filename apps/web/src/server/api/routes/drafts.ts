@@ -77,7 +77,7 @@ export function registerDrafts(app: App) {
       path: "/catalog/drafts",
       tags: ["Catalogue"],
       summary:
-        "Staff: draft a catalogue record for an ISBN (Open Library, else by hand)",
+        "Staff: draft a catalogue record for an ISBN (Open Library, then the Library of Congress, else by hand)",
       security,
       request: {
         headers: IdempotencyHeader,

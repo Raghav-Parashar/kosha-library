@@ -1,7 +1,7 @@
 // Builds the API once per server instance from the environment. Server-only.
 import { CircuitBreaker, embedderFromEnv, providersFromEnv } from "@kosha/ai";
 import { resendSender } from "../email";
-import { openLibraryLookup } from "../openlibrary";
+import { isbnLookup } from "../isbn-lookup";
 import { semanticSearch } from "../semantic";
 import { getServices } from "../services";
 import { API_BASE, createApi } from "./app";
@@ -61,7 +61,7 @@ export function getApiHandler(): Handler {
       cronSecret: config.cronSecret,
       sendNotice: config.email ? resendSender(config.email) : undefined,
       now: () => new Date(),
-      isbnLookup: openLibraryLookup,
+      isbnLookup,
       semantic: semanticSearch(discovery, embedderFromEnv(process.env)),
     });
     handle = (req) => app.fetch(req);

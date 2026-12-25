@@ -16,7 +16,7 @@ import { MOTION } from "@/design/motion";
 import { useRuledAlign } from "@/design/ruled";
 import type { DraftsData } from "@/server/drafts";
 import { MarcFiles } from "./MarcFiles";
-import { mainEntry, post } from "./shared";
+import { LOOKED_UP, mainEntry, post } from "./shared";
 
 type Draft = DraftsData["drafts"][number];
 type Filed = {
@@ -70,7 +70,7 @@ export function DraftsView({ data }: { data: DraftsData }) {
     if (isbn.current) isbn.current.value = "";
     setSaid(
       r.body.source === "manual"
-        ? "Open Library had nothing for that ISBN. Fill the card in by hand."
+        ? "No catalogue we asked knew that ISBN. Fill the card in by hand."
         : `Draft ready: ${r.body.fields.title}. Check the dotted fields, then approve.`,
     );
   }
@@ -80,8 +80,8 @@ export function DraftsView({ data }: { data: DraftsData }) {
       <div className="drafts-side">
         <h1 className="drafts-title">Catalogue drafts</h1>
         <p className="drafts-lede">
-          Scan an ISBN: the record is drafted from Open Library. Dotted fields
-          are Kosha’s estimates; check them before filing.
+          Scan an ISBN: the record is drafted from an open catalogue. Dotted
+          fields are Kosha’s estimates; check them before filing.
         </p>
         <form className="drafts-scan" onSubmit={(e) => void scan(e)}>
           <label htmlFor="draft-isbn">ISBN</label>
@@ -362,8 +362,8 @@ function DraftCard({
             </div>
           ))}
           <div className="record-foot">
-            {draft.source === "openlibrary"
-              ? `Open Library${draft.lookupMs !== null ? ` · ${(draft.lookupMs / 1000).toFixed(1)} s` : ""}`
+            {LOOKED_UP[draft.source]
+              ? `${LOOKED_UP[draft.source]}${draft.lookupMs !== null ? ` · ${(draft.lookupMs / 1000).toFixed(1)} s` : ""}`
               : draft.source === "marc"
                 ? "MARC import"
                 : "by hand"}

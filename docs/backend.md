@@ -269,6 +269,10 @@ Every step can run again safely. Demo personas, unverified addresses and notices
 
 `POST /api/v1/mcp` lets other assistants look things up (MCP over streamable HTTP, stateless). It has three read-only tools: `search_catalog`, `get_book` and `similar_books`. They return what the website shows without signing in. The endpoint ignores any session, so it can't reach loans, holds, fines or members. Limit: 60 requests a minute per IP address.
 
+## ISBN lookup
+
+A scanned ISBN is asked of Open Library, then of the Library of Congress (`apps/web/src/server/isbn-lookup.ts`), four seconds each at most. A Library of Congress record counts only if it lists the ISBN asked for: its service sometimes answers with another book. It is plain HTTP on port 210, which a strict network may block; the card is then filled in by hand. Google Books is left out because it allows no requests without a key.
+
 ## MARC import and export
 
 Staff only, on the catalogue drafts page. MARC 21 in ISO 2709 files (`.mrc`), UTF-8.
