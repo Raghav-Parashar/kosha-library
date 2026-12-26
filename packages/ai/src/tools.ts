@@ -140,6 +140,7 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
             sharedSubjects: f.sharedSubjects
               .slice(0, 4)
               .map((s) => cleanText(s, LIMITS.title)),
+            ...(f.borrowedTogether ? { oftenBorrowedTogether: true } : {}),
           }));
         }),
     }),

@@ -72,11 +72,13 @@ export interface HoldRefusal {
   title: string;
 }
 
-/** A held book close to one the member named, and what they share (both empty: alike in meaning). */
+/** A held book close to one the member named, and what they share (all empty: alike in meaning). */
 export interface SimilarBook {
   card: BookCard;
   sameAuthor: boolean;
   sharedSubjects: string[];
+  /** Several of this library's readers borrowed both. */
+  borrowedTogether: boolean;
 }
 
 /** What the librarian may do in the library. The server implements it with the session's actor. */

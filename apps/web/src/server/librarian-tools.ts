@@ -27,7 +27,7 @@ import {
 } from "@kosha/core";
 import { type DiscoveryDb, work } from "@kosha/db";
 import { eq } from "drizzle-orm";
-import { nearestWorks } from "./semantic";
+import { closeWorks } from "./semantic";
 
 const toCard = (e: EditionSummary): BookCard => ({
   workId: e.workId,
@@ -119,7 +119,7 @@ export function librarianToolsFor(
         libraryId: actor.libraryId,
         workId,
         age,
-        near: await nearestWorks(discovery, workId),
+        ...(await closeWorks(discovery, actor.libraryId, workId)),
         limit,
       });
       return found.map((f) => ({ card: toCard(f.edition), ...f.why }));

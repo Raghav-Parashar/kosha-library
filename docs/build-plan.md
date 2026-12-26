@@ -9,6 +9,7 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 - The librarian: Claude, Groq, Gemini, Workers AI, then the template; proposals only; every tool call audited; evals.
 - Repeated questions to the librarian answered without a model call, kept apart by library and age band.
 - Error reports to Sentry and librarian traces to Langfuse, off until their keys are set.
+- Borrowed-together suggestions, from pairs at least three readers share. The demo has none.
 - ISBN drafts from Open Library, then the Library of Congress. Filing a draft puts its subjects under their Library of Congress headings.
 - Security headers, error and offline pages, install on a phone.
 - Child-safe shelves: a child's or teen's account sees only books staff have marked for them, in search and in every other room.
@@ -28,8 +29,7 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 
 ## Still to build
 
-1. **Borrowed-together scores** (`work_sim`). Only worth it with real loans; the demo's are invented.
-2. **More than one library.** The spec puts this later.
+1. **More than one library.** The spec puts this later.
 
 ## Limits of the age filter
 

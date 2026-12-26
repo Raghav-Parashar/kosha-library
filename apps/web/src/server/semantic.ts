@@ -1,6 +1,7 @@
-// Meaning-based lookups in the discovery index. Always optional: without an embedder, embeddings or a
+// Meaning-based and borrowed-together lookups in the discovery index. Always optional: without an embedder, embeddings or a
 // reachable database they find nothing, and search goes on by words alone. Server-only.
 import type { Embedder } from "@kosha/ai";
+import { togetherWith } from "@kosha/core";
 import { type DiscoveryDb, workEmbedding } from "@kosha/db";
 import { asc, eq, sql } from "drizzle-orm";
 
@@ -77,4 +78,22 @@ export async function nearestWorks(
     warn("neighbours", err);
     return [];
   }
+}
+
+/** What the discovery index knows is close to a work: by meaning, and by this library's borrowing. */
+export async function closeWorks(
+  discovery: DiscoveryDb | null,
+  libraryId: string,
+  workId: string,
+): Promise<{ near: string[]; together: string[] }> {
+  const [near, together] = await Promise.all([
+    nearestWorks(discovery, workId),
+    discovery
+      ? togetherWith(discovery, libraryId, workId).catch((err) => {
+          warn("borrowed together", err);
+          return [];
+        })
+      : [],
+  ]);
+  return { near, together };
 }

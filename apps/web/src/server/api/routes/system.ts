@@ -1,7 +1,13 @@
 // Health, session and demo persona sign-in, and the daily demo reset hook.
 import { timingSafeEqual } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
-import { deliverNotifications, localDate, runDaily } from "@kosha/core";
+import {
+  borrowedTogether,
+  deliverNotifications,
+  localDate,
+  runDaily,
+  saveBorrowedTogether,
+} from "@kosha/core";
 import {
   DEMO_ANCHOR,
   DEMO_TIMEZONE,
@@ -11,7 +17,7 @@ import {
 import { member } from "@kosha/db";
 import { and, eq, sql } from "drizzle-orm";
 import type { Context } from "hono";
-import type { App, AppEnv } from "../context";
+import type { ApiDeps, App, AppEnv } from "../context";
 import { clearLibraryCache, clientIp, rateLimit } from "../guards";
 import { ProblemError } from "../problem";
 import { problemResponses, SessionInfo } from "../schemas";
@@ -54,6 +60,26 @@ function requireCron(c: Context<AppEnv>) {
   if (!cronSecret) throw new ProblemError(404, "not_found", "Not found");
   if (!sameSecret(c.req.header("authorization") ?? "", `Bearer ${cronSecret}`))
     throw new ProblemError(401, "unauthenticated", "Bad cron secret");
+}
+
+/**
+ * After the loans to unlink are unlinked, so a pair never outlives the loans behind it by more than a
+ * day. The discovery database is optional: when it fails, the rest of the daily job still counts.
+ */
+async function refreshTogether(deps: ApiDeps, libraryId: string) {
+  if (!deps.discovery) return null;
+  try {
+    return await saveBorrowedTogether(
+      deps.discovery,
+      libraryId,
+      await borrowedTogether(deps.db, libraryId),
+    );
+  } catch (err) {
+    console.warn("[daily] borrowed together failed", {
+      name: (err as Error)?.name,
+    });
+    return null;
+  }
 }
 
 /** Copies Set-Cookie headers from a Better Auth response onto ours. */
@@ -231,7 +257,11 @@ export function registerSystem(app: App) {
     const notices = deps.sendNotice
       ? await deliverNotifications(deps.db, { ...at, send: deps.sendNotice })
       : null;
-    return c.json({ ...done, notices });
+    return c.json({
+      ...done,
+      notices,
+      borrowedTogether: await refreshTogether(deps, at.libraryId),
+    });
   });
 
   app.get("/internal/demo-reset", async (c) => {

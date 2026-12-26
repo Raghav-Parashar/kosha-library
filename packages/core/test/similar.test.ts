@@ -46,7 +46,11 @@ describe("similarWorks", () => {
       near: ["OL999W", "kosha:godaan"],
     });
     const godaan = r.find((x) => x.edition.workId === "kosha:godaan");
-    expect(godaan?.why).toEqual({ sameAuthor: false, sharedSubjects: [] });
+    expect(godaan?.why).toEqual({
+      sameAuthor: false,
+      sharedSubjects: [],
+      borrowedTogether: false,
+    });
     expect(r.some((x) => x.edition.workId === "OL999W")).toBe(false);
   });
   it("is empty for a book not held", async () => {

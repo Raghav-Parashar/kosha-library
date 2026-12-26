@@ -14,7 +14,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { ApiDeps } from "./api/context";
-import { nearestWorks } from "./semantic";
+import { closeWorks } from "./semantic";
 
 const MAX_RESULTS = 10;
 const age = readerBand(null);
@@ -138,7 +138,7 @@ function catalogueServer(deps: ApiDeps, libraryId: string): McpServer {
           libraryId,
           workId,
           age,
-          near: await nearestWorks(deps.discovery, workId),
+          ...(await closeWorks(deps.discovery, libraryId, workId)),
           limit: MAX_RESULTS,
         });
         return {
@@ -148,6 +148,7 @@ function catalogueServer(deps: ApiDeps, libraryId: string): McpServer {
             sharedSubjects: f.why.sharedSubjects.map((s) =>
               cleanText(s, LIMITS.title),
             ),
+            oftenBorrowedTogether: f.why.borrowedTogether,
           })),
         };
       }),

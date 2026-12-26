@@ -95,6 +95,8 @@ export const workSimKind = pgEnum("work_sim_kind", ["co_borrow", "content"]);
 export const workSim = pgTable(
   "work_sim",
   {
+    /** Circulation `library.id`: one library's borrowing never shapes another's suggestions. */
+    libraryId: uuid("library_id").notNull(),
     workId: text("work_id")
       .notNull()
       .references(() => work.id, { onDelete: "cascade" }),
@@ -105,8 +107,8 @@ export const workSim = pgTable(
     score: real("score").notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.workId, t.otherWorkId, t.kind] }),
-    index("work_sim_rank_idx").on(t.workId, t.kind, t.score),
+    primaryKey({ columns: [t.libraryId, t.workId, t.otherWorkId, t.kind] }),
+    index("work_sim_rank_idx").on(t.libraryId, t.workId, t.kind, t.score),
   ],
 );
 

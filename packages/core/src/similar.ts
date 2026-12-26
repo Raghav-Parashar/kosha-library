@@ -1,5 +1,6 @@
 // "Something like …": held works close to one the reader named. Explainable first (a shared author or
-// subjects), and joined by rank with the discovery index's nearest neighbours when there are any.
+// subjects), and joined by rank with the discovery index's nearest neighbours and with what this
+// library's readers borrow together, when there are any.
 import { edition } from "@kosha/db";
 import { and, eq, ne } from "drizzle-orm";
 import { type AgeBand, suits } from "./ages";
@@ -22,8 +23,13 @@ export function fuseRanks(lists: string[][], k = 60): string[] {
 
 export interface SimilarWork {
   edition: EditionSummary;
-  /** Both empty when only the meaning of the text brought it here. */
-  why: { sameAuthor: boolean; sharedSubjects: string[] };
+  /** All empty when only the meaning of the text brought it here. */
+  why: {
+    sameAuthor: boolean;
+    sharedSubjects: string[];
+    /** Several of this library's readers borrowed both (see together.ts). */
+    borrowedTogether: boolean;
+  };
 }
 
 export async function similarWorks(
@@ -35,6 +41,8 @@ export async function similarWorks(
     age: AgeBand;
     /** Work ids nearest in meaning, closest first, from the discovery index. */
     near?: string[];
+    /** Work ids often borrowed with it, most often first: togetherWith(). */
+    together?: string[];
     limit?: number;
   },
 ): Promise<SimilarWork[]> {
@@ -74,7 +82,8 @@ export async function similarWorks(
     )
     .map((e) => e.workId);
   const near = (input.near ?? []).filter((id) => byWork.has(id));
-  const ids = fuseRanks([shared, near]).slice(0, input.limit ?? 6);
+  const together = (input.together ?? []).filter((id) => byWork.has(id));
+  const ids = fuseRanks([shared, near, together]).slice(0, input.limit ?? 6);
   const rows = ids.flatMap((id) => byWork.get(id) ?? []);
   const views = await editionSummaries(db, rows);
   return views.map((v) => {
@@ -84,6 +93,7 @@ export async function similarWorks(
       why: {
         sameAuthor: s?.sameAuthor ?? false,
         sharedSubjects: s?.sharedSubjects ?? [],
+        borrowedTogether: together.includes(v.workId),
       },
     };
   });

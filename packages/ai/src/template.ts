@@ -66,7 +66,9 @@ async function recommend(
     ? ` ${token(first.card)} is by the same author.`
     : first.sharedSubjects.length > 0
       ? ` ${token(first.card)} shares its subject: ${first.sharedSubjects[0]}.`
-      : "";
+      : first.borrowedTogether
+        ? ` Readers here often borrow ${token(first.card)} too.`
+        : "";
   const onShelf = cards.find((c) => c.availability.available > 0);
   const tail = onShelf ? ` ${token(onShelf)} is on the shelf now.` : "";
   return {

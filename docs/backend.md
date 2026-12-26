@@ -257,7 +257,8 @@ curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)
 1. expires ready holds past their date and passes each copy on;
 2. queues one overdue notice per loan and due date;
 3. unlinks loans returned over 30 days ago from their members;
-4. sends the outbox by email, if Resend is configured.
+4. sends the outbox by email, if Resend is configured;
+5. recounts which books are borrowed together, if there is a discovery database.
 
 Every step can run again safely. Demo personas, unverified addresses and notices that are no longer true are marked in `notification.skipped_reason` and never sent; a failed send stays for the next day. The notice id goes to Resend as an idempotency key.
 
@@ -277,7 +278,9 @@ Both are off until their keys are set, use plain HTTP with no SDK, and wait at m
 
 **Search** goes by words first. When fewer than 8 books match, books close in meaning follow. Without Cloudflare's settings, or if it takes over 700 ms, search goes by words alone. The search log keeps the word count, so a miss is still a miss for "buy next". `MAX_DISTANCE` in `server/semantic.ts` is a starting value that has not been tuned on real vectors yet.
 
-**Something like…** (`similarWorks` in core, the `similar_works` tool and the template answer) ranks held books by shared author and subjects, joined by reciprocal rank with the nearest vectors when they exist.
+**Something like…** (`similarWorks` in core, the `similar_works` tool and the template answer) ranks held books by shared author and subjects, joined by reciprocal rank with the nearest vectors when they exist, and with books often borrowed together.
+
+**Borrowed together** (`packages/core/src/together.ts`, `work_sim`) is counted each night from loans still linked to a member, never from reading history: the privacy page says only the member sees that. A pair needs at least 3 different readers, so it can't show what one person borrowed. Loans are unlinked 30 days after return, so scores follow recent borrowing. The demo's invented loans have no such pair, so the demo shows none.
 
 ## Catalogue over MCP
 
