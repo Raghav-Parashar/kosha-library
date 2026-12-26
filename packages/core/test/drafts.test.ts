@@ -1,5 +1,5 @@
 // Catalogue drafts: ISBN in, a checked draft out, filed into editions and copies. Staff only.
-import { copy, edition } from "@kosha/db";
+import { catalogDraft, copy, edition } from "@kosha/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -135,6 +135,69 @@ describe("drafts", () => {
     ).rejects.toMatchObject({ code: "validation_failed" });
     const gone = await discardDraft(t.db, t.ravi, d.id);
     expect(gone.status).toBe("discarded");
+  });
+
+  it("files subjects under their authorised headings, and files anyway when it can't ask", async () => {
+    const ask = async (s: string) => {
+      if (s === "Down") throw new Error("timeout");
+      return (
+        {
+          Movies: "Motion pictures",
+          Film: "Motion pictures",
+          Robots: "Robots",
+        }[s] ?? null
+      );
+    };
+    const d = await createDraft(t.db, t.ravi, {
+      isbn: "9780141439518",
+      lookup: async () => ({
+        title: "Reels",
+        authors: [],
+        subjects: ["Movies", "Film", "Robots", "Regency", "Down"],
+      }),
+    });
+    const filed = await fileDraft(t.db, t.ravi, {
+      draftId: d.id,
+      copies: 1,
+      shelf: "A-1",
+      subjectLookup: ask,
+    });
+    expect(filed.subjects.map((s) => s.status)).toEqual([
+      "changed",
+      "changed",
+      "matched",
+      "unknown",
+      "unchecked",
+    ]);
+    const [e] = await t.db
+      .select()
+      .from(edition)
+      .where(eq(edition.id, filed.editionId));
+    expect(e?.subjects).toEqual([
+      "Motion pictures",
+      "Robots",
+      "Regency",
+      "Down",
+    ]);
+  });
+
+  it("asks nobody for a member, or for a draft that isn't open", async () => {
+    let asked = 0;
+    const subjectLookup = async () => {
+      asked++;
+      return null;
+    };
+    const file = { copies: 1, shelf: "A-1", subjectLookup };
+    const [d] = await t.db.select().from(catalogDraft);
+    const draftId = d?.id as string;
+    expect(d?.status).not.toBe("draft");
+    await expect(
+      fileDraft(t.db, t.aisha, { draftId, ...file }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      fileDraft(t.db, t.ravi, { draftId, ...file }),
+    ).rejects.toMatchObject({ code: "invalid_state" });
+    expect(asked).toBe(0);
   });
 
   it("is staff only and refuses bad input", async () => {

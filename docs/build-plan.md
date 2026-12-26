@@ -7,7 +7,7 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 - Every room in DESIGN.md §4, for members, staff and phones, and the ⌘K card drawer.
 - Circulation, holds, fines, privacy and the REST API; the daily job; MARC import and export; the catalogue over MCP.
 - The librarian: Claude, Groq, Gemini, Workers AI, then the template; proposals only; every tool call audited; evals.
-- ISBN drafts from Open Library, then the Library of Congress.
+- ISBN drafts from Open Library, then the Library of Congress. Filing a draft puts its subjects under their Library of Congress headings.
 - Security headers, error and offline pages, install on a phone.
 - Child-safe shelves: a child's or teen's account sees only books staff have marked for them, in search and in every other room.
 - End-to-end, keyboard and accessibility checks in CI; a Docker image and a [deployment guide](deploy.md).
@@ -25,11 +25,10 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 
 ## Still to build
 
-1. **Subject check** against id.loc.gov when a draft is filed.
-2. **Answer cache.** Repeat questions cost a model call each. Guided questions already use the template.
-3. **Error reports** to Sentry and traces to Langfuse. `.env.example` lists their keys, but nothing reads them yet.
-4. **Borrowed-together scores** (`work_sim`). Only worth it with real loans; the demo's are invented.
-5. **More than one library.** The spec puts this later.
+1. **Answer cache.** Repeat questions cost a model call each. Guided questions already use the template.
+2. **Error reports** to Sentry and traces to Langfuse. `.env.example` lists their keys, but nothing reads them yet.
+3. **Borrowed-together scores** (`work_sim`). Only worth it with real loans; the demo's are invented.
+4. **More than one library.** The spec puts this later.
 
 ## Limits of the age filter
 

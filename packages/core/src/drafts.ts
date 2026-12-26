@@ -184,6 +184,46 @@ function fieldsFrom(found: LookupResult | null): {
   return { fields, estimated };
 }
 
+// ---------- Subject headings ----------
+
+/**
+ * The authorised heading for a subject, from an outside list (the Library of Congress). Null when the
+ * list doesn't know it; throws when the list couldn't be asked.
+ */
+export type SubjectLookup = (subject: string) => Promise<string | null>;
+
+export interface CheckedSubject {
+  given: string;
+  /** What was filed: the authorised heading when there is one, else the words as given. */
+  filed: string;
+  status: "matched" | "changed" | "unknown" | "unchecked";
+}
+
+/** Checks each subject. Never throws: a list that can't be reached leaves the words as they are. */
+export async function checkSubjects(
+  subjects: string[],
+  lookup: SubjectLookup,
+): Promise<CheckedSubject[]> {
+  return Promise.all(
+    [...new Set(subjects)].map(async (given): Promise<CheckedSubject> => {
+      try {
+        const heading = cleanText(await lookup(given), 160);
+        if (!heading) return { given, filed: given, status: "unknown" };
+        return {
+          given,
+          filed: heading,
+          status: heading === given ? "matched" : "changed",
+        };
+      } catch {
+        return { given, filed: given, status: "unchecked" };
+      }
+    }),
+  );
+}
+
+const cleanSubjects = (subjects: string[]) =>
+  subjects.map((s) => cleanText(s, 80)).filter(Boolean);
+
 // ---------- Views ----------
 
 export interface DraftView {
@@ -333,11 +373,14 @@ export interface FiledDraft {
   editionId: string;
   workId: string;
   copies: { accessionNo: string; barcode: string; shelf: string }[];
+  /** How each subject fared against the authority list. Empty when no list was asked. */
+  subjects: CheckedSubject[];
 }
 
 /**
  * Staff: file a draft. The librarian's edits win over the draft; the title is required. Creates the
  * edition and `copies` copies on `shelf`, numbered after the library's highest accession number.
+ * Subjects are filed under their authorised headings where the list has one; the rest stay as given.
  */
 export async function fileDraft(
   db: Db,
@@ -347,6 +390,7 @@ export async function fileDraft(
     fields?: Partial<DraftFields>;
     copies: number;
     shelf: string;
+    subjectLookup?: SubjectLookup | undefined;
     now?: Date;
   },
 ): Promise<FiledDraft> {
@@ -361,6 +405,29 @@ export async function fileDraft(
       "validation_failed",
       "Give the shelf the copies go on.",
     );
+
+  // Asked before the transaction, so a slow reply never holds the draft's lock.
+  let checked: CheckedSubject[] = [];
+  if (input.subjectLookup) {
+    const [open] = await db
+      .select({ fields: catalogDraft.fields })
+      .from(catalogDraft)
+      .where(
+        and(
+          eq(catalogDraft.id, input.draftId),
+          eq(catalogDraft.libraryId, actor.libraryId),
+          eq(catalogDraft.status, "draft"),
+        ),
+      );
+    if (open)
+      checked = await checkSubjects(
+        cleanSubjects(
+          input.fields?.subjects ?? (open.fields as DraftFields).subjects,
+        ),
+        input.subjectLookup,
+      );
+  }
+  const headings = new Map(checked.map((s) => [s.given, s.filed]));
 
   const result = await inTransaction(db, async (tx) => {
     const [d] = await tx
@@ -398,9 +465,14 @@ export async function fileDraft(
           : cleanText(e.publisher, 160) || null,
       year: e.year === undefined ? base.year : e.year,
       pages: e.pages === undefined ? base.pages : e.pages,
-      subjects: (e.subjects ?? base.subjects)
-        .map((s) => cleanText(s, 80))
-        .filter(Boolean),
+      // Two subjects can share one heading; it is filed once.
+      subjects: [
+        ...new Set(
+          cleanSubjects(e.subjects ?? base.subjects).map(
+            (s) => headings.get(s) ?? s,
+          ),
+        ),
+      ],
       callNumberClass:
         e.callNumberClass === undefined
           ? base.callNumberClass
@@ -501,8 +573,11 @@ export async function fileDraft(
   await audit(db, actor, "draft_filed", "catalog_draft", result.draft.id, {
     editionId: result.editionId,
     copies: result.copies.length,
+    subjectsChanged: checked
+      .filter((s) => s.status === "changed")
+      .map((s) => ({ from: s.given, to: s.filed })),
   });
-  return result;
+  return { ...result, subjects: checked };
 }
 
 /** Staff: set a draft aside without filing it. */

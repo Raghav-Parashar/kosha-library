@@ -1,6 +1,6 @@
 "use client";
 
-import type { DraftFields } from "@kosha/core";
+import type { CheckedSubject, DraftFields } from "@kosha/core";
 import Link from "next/link";
 import {
   type CSSProperties,
@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { bookHref } from "@/components/book/href";
+import { SubjectNotes } from "@/components/drafts/SubjectNotes";
 import { LOOKED_UP, mainEntry, post } from "@/components/drafts/shared";
 import { Stamp } from "@/components/paper/Stamp";
 import { prefersReducedMotion } from "@/design/animate";
@@ -25,6 +26,7 @@ type Filed = {
   workId: string;
   title: string;
   copies: { accessionNo: string; shelf: string }[];
+  subjects: CheckedSubject[];
 };
 
 const ISBN_FORMATS = ["ean_13"];
@@ -268,6 +270,7 @@ export function ScanView({ data }: { data: DraftsData }) {
               Added <Link href={bookHref(filed.workId)}>{filed.title}</Link>:{" "}
               {filed.copies.map((c) => c.accessionNo).join(", ")} on{" "}
               {filed.copies[0]?.shelf}.
+              <SubjectNotes subjects={filed.subjects} />
             </output>
           )}
           {waiting > 0 && !sheet && (
@@ -428,6 +431,7 @@ function ScanSheet({
     const r = await post<{
       workId: string;
       copies: { accessionNo: string; shelf: string }[];
+      subjects: CheckedSubject[];
     }>(`/api/v1/catalog/drafts/${draft.id}/file`, `file-${draft.id}`, {
       fields: {
         title: f.title,

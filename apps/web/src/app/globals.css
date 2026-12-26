@@ -2909,6 +2909,10 @@ html.no-grain body::before {
   font: 14px / 1.5 var(--font-sans);
   color: #f3ebdd;
 }
+.subject-notes > span {
+  display: block;
+  margin-top: 8px;
+}
 .drafts-filed a {
   color: var(--marigold);
 }

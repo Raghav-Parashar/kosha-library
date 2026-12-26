@@ -4,6 +4,7 @@ import { resendSender } from "../email";
 import { isbnLookup } from "../isbn-lookup";
 import { semanticSearch } from "../semantic";
 import { getServices } from "../services";
+import { subjectLookup } from "../subject-lookup";
 import { API_BASE, createApi } from "./app";
 import { problemResponse } from "./problem";
 import { MemoryRateLimiter } from "./rate-limit";
@@ -62,6 +63,7 @@ export function getApiHandler(): Handler {
       sendNotice: config.email ? resendSender(config.email) : undefined,
       now: () => new Date(),
       isbnLookup,
+      subjectLookup,
       semantic: semanticSearch(discovery, embedderFromEnv(process.env)),
     });
     handle = (req) => app.fetch(req);

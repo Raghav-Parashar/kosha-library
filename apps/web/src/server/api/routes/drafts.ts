@@ -157,7 +157,8 @@ export function registerDrafts(app: App) {
       method: "post",
       path: "/catalog/drafts/{id}/file",
       tags: ["Catalogue"],
-      summary: "Staff: file a draft — creates the edition and its copies",
+      summary:
+        "Staff: file a draft — creates the edition and its copies, with subjects under their Library of Congress headings where they have one",
       security,
       request: {
         params: z.object({ id: Uuid }),
@@ -187,6 +188,7 @@ export function registerDrafts(app: App) {
             ...(input.fields ? { fields: input.fields } : {}),
             copies: input.copies,
             shelf: input.shelf,
+            subjectLookup: c.get("deps").subjectLookup,
             now: c.get("deps").now(),
           });
           return { status: 200, body: toJson(f) };

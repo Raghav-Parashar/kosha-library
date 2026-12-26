@@ -7,6 +7,8 @@ let h: Awaited<ReturnType<typeof apiHarness>>;
 let lookups = 0;
 beforeAll(async () => {
   h = await apiHarness({
+    subjectLookup: async (s) =>
+      s === "Self-help" ? "Self-help techniques" : null,
     isbnLookup: async (isbn) => {
       lookups++;
       return isbn === "9781786330895"
@@ -51,6 +53,10 @@ describe("catalogue drafts API", () => {
     });
     expect(filed.status).toBe(200);
     expect(filed.json.copies).toHaveLength(2);
+    expect(filed.json.subjects).toEqual([
+      { given: "Self-help", filed: "Self-help techniques", status: "changed" },
+      { given: "Happiness", filed: "Happiness", status: "unknown" },
+    ]);
 
     const w = await getWork(h.db, {
       age: "adult",

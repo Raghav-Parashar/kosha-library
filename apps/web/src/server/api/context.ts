@@ -1,6 +1,6 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { CircuitBreaker, ProviderEntry } from "@kosha/ai";
-import type { Actor, Db, IsbnLookup, Sender } from "@kosha/core";
+import type { Actor, Db, IsbnLookup, Sender, SubjectLookup } from "@kosha/core";
 import type { DiscoveryDb } from "@kosha/db";
 import type { Auth } from "../auth";
 import type { RateLimiter } from "./rate-limit";
@@ -29,6 +29,8 @@ export interface ApiDeps {
   now: () => Date;
   /** ISBN lookup for catalogue drafts (see server/isbn-lookup.ts). Absent: nothing is found. */
   isbnLookup?: IsbnLookup;
+  /** Authorised subject headings (see server/subject-lookup.ts). Absent: subjects file as given. */
+  subjectLookup?: SubjectLookup;
 }
 
 export interface AppEnv {

@@ -1,6 +1,6 @@
 "use client";
 
-import type { DraftFields } from "@kosha/core";
+import type { CheckedSubject, DraftFields } from "@kosha/core";
 import Link from "next/link";
 import {
   type CSSProperties,
@@ -17,12 +17,14 @@ import { MOTION } from "@/design/motion";
 import { useRuledAlign } from "@/design/ruled";
 import type { DraftsData } from "@/server/drafts";
 import { MarcFiles } from "./MarcFiles";
+import { SubjectNotes } from "./SubjectNotes";
 import { LOOKED_UP, mainEntry, post } from "./shared";
 
 type Draft = DraftsData["drafts"][number];
 type Filed = {
   workId: string;
   copies: { accessionNo: string; shelf: string }[];
+  subjects: CheckedSubject[];
   title: string;
 };
 
@@ -162,6 +164,7 @@ export function DraftsView({ data }: { data: DraftsData }) {
             {filed.copies.length === 1 ? "copy" : "copies"} (
             {filed.copies.map((c) => c.accessionNo).join(", ")}) on{" "}
             {filed.copies[0]?.shelf}.
+            <SubjectNotes subjects={filed.subjects} />
           </output>
         )}
       </div>
@@ -248,6 +251,7 @@ function DraftCard({
     const r = await post<{
       workId: string;
       copies: { accessionNo: string; shelf: string }[];
+      subjects: CheckedSubject[];
     }>(`/api/v1/catalog/drafts/${draft.id}/file`, `file-${draft.id}`, {
       fields: {
         title: f.title,
