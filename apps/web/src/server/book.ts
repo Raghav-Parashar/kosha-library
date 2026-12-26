@@ -7,12 +7,14 @@ import {
   getWork,
   holdQueue,
   isDomainError,
+  isStaff,
   listHolds,
   listLoans,
   loadLibrary,
+  readerBand,
 } from "@kosha/core";
-import { type DiscoveryDb, work } from "@kosha/db";
-import { eq } from "drizzle-orm";
+import { type DiscoveryDb, edition, work } from "@kosha/db";
+import { and, eq } from "drizzle-orm";
 import type { BookData, BookYou } from "@/components/book/types";
 import { clothFor } from "@/components/books/fromEdition";
 
@@ -26,7 +28,12 @@ export async function loadBook(
 ): Promise<BookData | null> {
   let view: Awaited<ReturnType<typeof getWork>>;
   try {
-    view = await getWork(db, { libraryId, workId, now });
+    view = await getWork(db, {
+      libraryId,
+      workId,
+      age: readerBand(actor),
+      now,
+    });
   } catch (e) {
     if (isDomainError(e) && e.code === "not_found") return null;
     throw e;
@@ -113,6 +120,18 @@ export async function loadBook(
     };
   }
 
+  let staff: BookData["staff"] = null;
+  if (actor && isStaff(actor)) {
+    const bands = await db
+      .selectDistinct({ ageBand: edition.ageBand })
+      .from(edition)
+      .where(and(eq(edition.libraryId, libraryId), eq(edition.workId, workId)));
+    // Editions that disagree (one filed later, say) read as not marked, so someone looks.
+    staff = {
+      ageBand: bands.length === 1 ? (bands[0]?.ageBand ?? null) : null,
+    };
+  }
+
   const w = view.waitForNewHold;
   return {
     workId,
@@ -142,6 +161,7 @@ export async function loadBook(
     discovery: disc,
     signedIn: actor !== null,
     you,
+    staff,
     timezone: lib.timezone,
     now: now.toISOString(),
     pickupShelf: lib.pickupShelf,

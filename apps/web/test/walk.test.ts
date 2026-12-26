@@ -74,7 +74,7 @@ describe("loadStacks", () => {
   afterAll(() => h.close());
 
   it("gives the library's held books in call-number order with true availability", async () => {
-    const books = await loadStacks(h.db, h.libraryId);
+    const books = await loadStacks(h.db, h.libraryId, "adult");
     expect(books.length).toBeGreaterThan(50);
     expect(books.every((b) => b.availability.copies > 0)).toBe(true);
     const classes = books.map((b) => Number.parseFloat(b.cls));

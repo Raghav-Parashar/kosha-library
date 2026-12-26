@@ -9,6 +9,8 @@ import {
   useState,
 } from "react";
 import { dayMonth } from "@/components/book/format";
+import { AgeBandField } from "@/components/books/AgeBandField";
+import { READS_AS } from "@/components/books/ageBands";
 import { NETWORK_FAILURE } from "@/components/paper/renew";
 import { playEnter, prefersReducedMotion } from "@/design/animate";
 import { MOTION } from "@/design/motion";
@@ -198,6 +200,12 @@ export function RegisterView({ data }: { data: RegisterData }) {
         ledger={ledger}
         loading={!!current && !ledger && !error}
         error={error}
+        onAgeBand={(id, ageBand) =>
+          setLedgers((l) => {
+            const was = l[id];
+            return was ? { ...l, [id]: { ...was, ageBand } } : l;
+          })
+        }
       />
     </div>
   );
@@ -207,10 +215,12 @@ function LedgerPage({
   ledger,
   loading,
   error,
+  onAgeBand,
 }: {
   ledger: Ledger | undefined;
   loading: boolean;
   error: string | null;
+  onAgeBand: (memberId: string, ageBand: Ledger["ageBand"]) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useRuledAlign(ref);
@@ -275,6 +285,16 @@ function LedgerPage({
               ? "kept, and shown only to the member"
               : "not kept (the member chose not to)"}
           </div>
+          <div className="register-ledger-h">shelves</div>
+          <AgeBandField
+            key={ledger.id}
+            label="Reads as"
+            options={READS_AS}
+            value={ledger.ageBand}
+            url={`/api/v1/desk/members/${ledger.id}/age-band`}
+            note="A child or teen sees only books marked for them. Staff accounts see everything."
+            onSaved={(v) => onAgeBand(ledger.id, v)}
+          />
         </>
       )}
     </section>

@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { bookHref } from "@/components/book/href";
+import { SUITS } from "@/components/books/ageBands";
 import { Stamp } from "@/components/paper/Stamp";
 import { prefersReducedMotion } from "@/design/animate";
 import { MOTION } from "@/design/motion";
@@ -258,6 +259,7 @@ function DraftCard({
         subjects: f.subjects,
         callNumberClass: f.callNumberClass,
         callNumberCutter: f.callNumberCutter,
+        ageBand: f.ageBand ?? null,
       },
       copies,
       shelf: shelf.trim(),
@@ -482,6 +484,24 @@ function DraftCard({
               />
             </label>
           </div>
+          <label>
+            Suits <small>unmarked books are hidden from young readers</small>
+            <select
+              value={f.ageBand ?? ""}
+              onChange={(e) =>
+                set(
+                  "ageBand",
+                  (e.target.value || null) as DraftFields["ageBand"],
+                )
+              }
+            >
+              {SUITS.map(([v, text]) => (
+                <option key={v} value={v}>
+                  {text}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="drafts-actions">
             <button type="submit" className="drafts-btn" data-tone="madder">
               Approve and file

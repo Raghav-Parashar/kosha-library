@@ -896,6 +896,56 @@ html.no-grain body::before {
 .book-subjects {
   color: var(--ink);
 }
+/* Staff only: who a book suits (book page), whose shelves a member sees (register). */
+.age-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+}
+.book-page-left .age-band {
+  gap: 6px 10px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(28, 26, 23, 0.2);
+}
+/* One ruled line, so the ledger's rules stay under its words. */
+.register-ledger .age-band select {
+  min-height: 0;
+  height: 28px;
+  margin: 1px 0;
+}
+.register-ledger .age-band p {
+  line-height: 30px;
+}
+.age-band label {
+  font: 600 14px var(--font-sans);
+}
+.age-band select {
+  min-height: 40px;
+  padding: 0 8px;
+  border: 1px solid rgba(28, 26, 23, 0.45);
+  border-radius: 7px;
+  background: #fffdf7;
+  font: 15px var(--font-sans);
+  color: #1c1a17;
+}
+.age-band select:focus-visible {
+  outline: 2px solid var(--cloth-teal);
+  outline-offset: 2px;
+}
+.age-band [role="status"] {
+  font: 13px var(--font-mono);
+}
+.age-band [data-failed] {
+  color: var(--cloth-madder);
+}
+.age-band p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+  color: #5c554b;
+}
 .book-h {
   font: 400 24px / 1.1 var(--font-display);
   color: var(--ink);
@@ -2722,6 +2772,7 @@ html.no-grain body::before {
   gap: 8px;
 }
 .drafts-scan input,
+.drafts-form select,
 .drafts-form input {
   width: 100%;
   min-height: 40px;
@@ -2737,6 +2788,7 @@ html.no-grain body::before {
 }
 .drafts-scan input:focus-visible,
 .drafts-form input:focus-visible,
+.drafts-form select:focus-visible,
 .drafts-btn:focus-visible,
 .drafts-list button:focus-visible {
   outline: 2px solid var(--marigold);

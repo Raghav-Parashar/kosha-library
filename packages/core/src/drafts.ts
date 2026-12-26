@@ -4,6 +4,7 @@
 import { catalogDraft, copy, edition } from "@kosha/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { type Actor, requireStaff } from "./actor";
+import type { AgeBand } from "./ages";
 import { audit, type Db, inTransaction } from "./context";
 import { DomainError, isUniqueViolation } from "./errors";
 import { UUID } from "./pagination";
@@ -51,6 +52,8 @@ export interface DraftFields {
   coverId: number | null;
   olWorkId: string | null;
   olEditionId: string | null;
+  /** Never guessed: only a librarian sets it. Absent on drafts made before it existed. */
+  ageBand?: AgeBand | null;
 }
 
 /** What an outside lookup (Open Library, the Library of Congress) found. Untrusted text: cleaned before it is stored. */
@@ -406,6 +409,7 @@ export async function fileDraft(
         e.callNumberCutter === undefined
           ? base.callNumberCutter
           : cleanText(e.callNumberCutter, 12) || null,
+      ageBand: (e.ageBand === undefined ? base.ageBand : e.ageBand) ?? null,
     };
     if (!f.title)
       throw new DomainError(
@@ -449,6 +453,7 @@ export async function fileDraft(
         callNumberClass: f.callNumberClass,
         callNumberCutter: f.callNumberCutter,
         coverId: f.coverId,
+        ageBand: f.ageBand,
         source: d.source,
       })
       .returning({ id: edition.id });

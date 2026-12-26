@@ -38,6 +38,7 @@ export async function seededDb() {
       memberId: m.id,
       libraryId: m.libraryId,
       role: m.role,
+      ageBand: m.ageBand,
     };
   };
   const aisha = await actorFor(summary.personas.aisha.memberId);

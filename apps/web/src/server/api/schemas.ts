@@ -4,6 +4,8 @@ import { z } from "@hono/zod-openapi";
 export const Uuid = z
   .uuid()
   .openapi({ example: "0b9d6c5e-3f1a-5c2b-9a7e-1d2c3b4a5f60" });
+/** Young to old: who a book suits, or whose shelves an account sees. */
+export const AgeBandSchema = z.enum(["child", "teen", "adult"]);
 const DateTime = z.string().openapi({ format: "date-time" });
 const LocalDate = z.string().openapi({ format: "date", example: "2026-12-10" });
 

@@ -1,17 +1,27 @@
-// Public catalogue (an OPAC): search, works, editions and copies. No sign-in needed.
+// Public catalogue (an OPAC): search, works, editions and copies. No sign-in needed; signed in with a
+// child's or teen's account, only the books marked for them.
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   getEdition,
   getWork,
   listCopies,
   listEditions,
+  readerBand,
   searchCatalog,
+  setWorkAgeBand,
 } from "@kosha/core";
 import { work } from "@kosha/db";
 import { eq } from "drizzle-orm";
 import type { App } from "../context";
-import { clientIp, rateLimit, toJson } from "../guards";
 import {
+  clientIp,
+  guardWrite,
+  rateLimit,
+  requireActor,
+  toJson,
+} from "../guards";
+import {
+  AgeBandSchema,
   CopyPage,
   Edition,
   EditionPage,
@@ -52,6 +62,7 @@ export function registerCatalog(app: App) {
       const res = await searchCatalog(c.get("deps").db, {
         libraryId: c.get("libraryId"),
         q,
+        age: readerBand(c.get("actor")),
         cursor,
         limit,
         now: c.get("deps").now(),
@@ -85,6 +96,7 @@ export function registerCatalog(app: App) {
       const view = await getWork(deps.db, {
         libraryId: c.get("libraryId"),
         workId: id,
+        age: readerBand(c.get("actor")),
         now: deps.now(),
       });
       let discovery = null;
@@ -110,6 +122,46 @@ export function registerCatalog(app: App) {
 
   app.openapi(
     createRoute({
+      method: "put",
+      path: "/works/{id}/age-band",
+      tags: ["Catalogue"],
+      summary:
+        "Staff: say who a book suits. Children's and teens' accounts see only marked books.",
+      security: [{ session: [] }],
+      request: {
+        params: z.object({ id: z.string().min(1).max(120) }),
+        body: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: z.object({ ageBand: AgeBandSchema.nullable() }),
+            },
+          },
+        },
+      },
+      responses: {
+        200: json(
+          z
+            .object({ workId: z.string(), ageBand: AgeBandSchema.nullable() })
+            .openapi("WorkAgeBand"),
+          "The mark",
+        ),
+        ...problemResponses(400, 401, 403, 404, 422, 429),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      await guardWrite(c, actor);
+      const r = await setWorkAgeBand(c.get("deps").db, actor, {
+        workId: c.req.valid("param").id,
+        ageBand: c.req.valid("json").ageBand,
+      });
+      return c.json(toJson(r) as never, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "get",
       path: "/editions",
       tags: ["Catalogue"],
@@ -125,8 +177,9 @@ export function registerCatalog(app: App) {
     async (c) => {
       const q = c.req.valid("query");
       const page = await listEditions(c.get("deps").db, {
-        libraryId: c.get("libraryId"),
         ...q,
+        libraryId: c.get("libraryId"),
+        age: readerBand(c.get("actor")),
       });
       return c.json(toJson(page) as never, 200);
     },
@@ -146,6 +199,7 @@ export function registerCatalog(app: App) {
         c.get("deps").db,
         c.get("libraryId"),
         c.req.valid("param").id,
+        readerBand(c.get("actor")),
       );
       return c.json(toJson(e) as never, 200);
     },
@@ -168,8 +222,9 @@ export function registerCatalog(app: App) {
     async (c) => {
       const q = c.req.valid("query");
       const page = await listCopies(c.get("deps").db, {
-        libraryId: c.get("libraryId"),
         ...q,
+        libraryId: c.get("libraryId"),
+        age: readerBand(c.get("actor")),
       });
       return c.json(toJson(page) as never, 200);
     },

@@ -13,6 +13,7 @@ export interface CatalogueEntry {
   ddc: string;
   subjects: string[];
   copies: number;
+  ageBand: "child" | "teen" | null;
 }
 
 type Row = [
@@ -1981,6 +1982,34 @@ const ROWS: Row[] = [
   ],
 ];
 
+/**
+ * Who a few well-known books suit, so a young reader's shelves aren't bare in the demo. Our own
+ * judgement for the demo, not a publisher's rating; every other book is left unmarked.
+ */
+const SUITS: Record<string, "child" | "teen"> = {
+  "swami-and-friends": "child",
+  "the-blue-umbrella": "child",
+  "the-wild-robot": "child",
+  "wild-robot-escapes": "child",
+  "the-hobbit": "child",
+  "philosophers-stone": "child",
+  "the-little-prince": "child",
+  wonder: "child",
+  matilda: "child",
+  "malgudi-days": "teen",
+  "room-on-the-roof": "teen",
+  "wise-and-otherwise": "teen",
+  "wings-of-fire": "teen",
+  "ignited-minds": "teen",
+  "to-kill-a-mockingbird": "teen",
+  "animal-farm": "teen",
+  "the-book-thief": "teen",
+  "life-of-pi": "teen",
+  "hitchhikers-guide": "teen",
+  "diary-of-a-young-girl": "teen",
+  "brief-history-of-time": "teen",
+};
+
 export const CATALOGUE: CatalogueEntry[] = ROWS.map(
   ([slug, title, authors, year, publisher, ddc, subjects, copies, extra]) => ({
     slug,
@@ -1993,6 +2022,7 @@ export const CATALOGUE: CatalogueEntry[] = ROWS.map(
     ddc,
     subjects: subjects.split(",").map((s) => s.trim()),
     copies,
+    ageBand: SUITS[slug] ?? null,
   }),
 );
 

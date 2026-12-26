@@ -21,9 +21,9 @@ afterAll(async () => {
 });
 const lib = () => t.summary.libraryId;
 const titles = async (q: string) =>
-  (await searchCatalog(t.db, { libraryId: lib(), q, log: false })).items.map(
-    (h) => h.title,
-  );
+  (
+    await searchCatalog(t.db, { libraryId: lib(), age: "adult", q, log: false })
+  ).items.map((h) => h.title);
 
 describe("search", () => {
   it.each([
@@ -63,7 +63,7 @@ describe("search", () => {
       "\\",
     ]) {
       await expect(
-        searchCatalog(t.db, { libraryId: lib(), q, log: false }),
+        searchCatalog(t.db, { libraryId: lib(), age: "adult", q, log: false }),
       ).resolves.toBeDefined();
     }
   });
@@ -72,6 +72,7 @@ describe("search", () => {
     const [hit] = (
       await searchCatalog(t.db, {
         libraryId: lib(),
+        age: "adult",
         q: "atomic habits",
         log: false,
       })
@@ -87,6 +88,7 @@ describe("search", () => {
   it("pages with an opaque cursor", async () => {
     const first = await searchCatalog(t.db, {
       libraryId: lib(),
+      age: "adult",
       q: "engineering",
       limit: 3,
       log: false,
@@ -95,6 +97,7 @@ describe("search", () => {
     expect(first.nextCursor).toBeTruthy();
     const second = await searchCatalog(t.db, {
       libraryId: lib(),
+      age: "adult",
       q: "engineering",
       limit: 3,
       cursor: first.nextCursor as string,
@@ -108,6 +111,7 @@ describe("search", () => {
   it("logs anonymised queries, including ones that found nothing", async () => {
     await searchCatalog(t.db, {
       libraryId: lib(),
+      age: "adult",
       q: "  The  Silent   PATIENT ",
       now: demoNow(),
     });
@@ -139,7 +143,7 @@ describe("search", () => {
 
   it("rejects empty queries", async () => {
     await expect(
-      searchCatalog(t.db, { libraryId: lib(), q: "   " }),
+      searchCatalog(t.db, { libraryId: lib(), age: "adult", q: "   " }),
     ).rejects.toMatchObject({ code: "validation_failed" });
   });
 });
@@ -148,6 +152,7 @@ describe("works, editions and copies", () => {
   it("shows a work with an estimated wait when nothing is on the shelf", async () => {
     const w = await getWork(t.db, {
       libraryId: lib(),
+      age: "adult",
       workId: workIdFor("atomic-habits"),
       now: demoNow(),
     });
@@ -167,6 +172,7 @@ describe("works, editions and copies", () => {
   it("has no wait when a copy is available", async () => {
     const w = await getWork(t.db, {
       libraryId: lib(),
+      age: "adult",
       workId: workIdFor("the-hobbit"),
       now: demoNow(),
     });
@@ -175,7 +181,7 @@ describe("works, editions and copies", () => {
 
   it("does not find unknown works", async () => {
     await expect(
-      getWork(t.db, { libraryId: lib(), workId: "kosha:nope" }),
+      getWork(t.db, { libraryId: lib(), age: "adult", workId: "kosha:nope" }),
     ).rejects.toMatchObject({ code: "not_found" });
   });
 
@@ -185,6 +191,7 @@ describe("works, editions and copies", () => {
     do {
       const page = await listEditions(t.db, {
         libraryId: lib(),
+        age: "adult",
         limit: 40,
         cursor,
       });
@@ -197,12 +204,14 @@ describe("works, editions and copies", () => {
   it("lists copies of an edition with call-number shelves", async () => {
     const page = await listCopies(t.db, {
       libraryId: lib(),
+      age: "adult",
       editionId: t.editionId("clrs"),
     });
     expect(page.items).toHaveLength(5);
     expect(page.items.every((c) => /^[A-Z]-\d+$/.test(c.shelf))).toBe(true);
     const e = await listEditions(t.db, {
       libraryId: lib(),
+      age: "adult",
       workId: workIdFor("clrs"),
     });
     expect(e.items[0]?.callNumber).toBe("005.1 COR");

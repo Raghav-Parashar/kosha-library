@@ -2,6 +2,7 @@
 
 - `packages/core` functions take an `Actor` from the server session. Never accept a member or user ID from a request body, query string or LLM tool input as the identity that acts.
 - Every read or write of loans, holds, fines, reading logs or member records must check the actor owns the record or has the librarian/admin role (IDOR).
+- Anything that shows books to a reader filters by `readerBand(actor)` inside the query (`suits()` in `packages/core/src/ages.ts`). Never take the band from the request, and never cache one band's results for another.
 - AI tools never change state directly. `propose_*` tools write an `ai_action` row; only `POST /api/v1/ai/actions/:id/confirm` with the session actor executes it.
 - Prompts are assembled only from allow-listed fields. Member names, emails, member IDs and reading history must never be sent to any LLM provider.
 - Book metadata (descriptions, MARC, Open Library data) is untrusted: strip HTML and zero-width characters, cap length, and place it only inside delimited tool results, never in the system prompt.

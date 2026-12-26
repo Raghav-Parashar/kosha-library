@@ -1,3 +1,4 @@
+import { readerBand } from "@kosha/core";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { libraryIdFor } from "@/server/actor";
@@ -50,6 +51,10 @@ export async function BookContent({
     new Date(),
     at.services.discovery,
   );
+  // A young reader hears the same words whether a book is hidden or not held: saying the library
+  // doesn't have it could be untrue, and saying it is hidden would point to it.
+  if (!data && me.status === "signed-in" && readerBand(me.actor) !== "adult")
+    return <NotOnYourShelves variant={variant} titleId={titleId} />;
   if (!data) return missing();
   return <BookSpread variant={variant} data={data} titleId={titleId} />;
 }
@@ -91,6 +96,30 @@ function Closed({
         The reading room is closed
       </H>
       <p>{reason}</p>
+    </div>
+  );
+}
+
+function NotOnYourShelves({
+  variant,
+  titleId,
+}: {
+  variant: "page" | "dialog";
+  titleId?: string;
+}) {
+  const H = variant === "page" ? "h1" : "h2";
+  return (
+    <div className="book-message">
+      <H id={titleId} className="text-[36px]">
+        That book isn’t on your shelves.
+      </H>
+      <p>
+        A librarian at the desk can help, or{" "}
+        <Link href="/ask" className="text-teal-2 underline underline-offset-4">
+          ask Kosha
+        </Link>{" "}
+        for something like it.
+      </p>
     </div>
   );
 }

@@ -323,6 +323,7 @@ export async function seedDemo(
       year: entry.year,
       callNumberClass: entry.ddc,
       callNumberCutter: authorMark(entry.authors),
+      ageBand: entry.ageBand,
       source: "demo-seed",
     });
     const list: CopyRow[] = [];

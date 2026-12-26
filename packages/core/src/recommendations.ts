@@ -5,6 +5,7 @@
 import { copy, edition, hold, loan, member, readingLog } from "@kosha/db";
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { Actor } from "./actor";
+import { readerBand, suits } from "./ages";
 import { type Availability, availabilityFor } from "./catalog";
 import type { Db } from "./context";
 
@@ -113,6 +114,7 @@ export async function recommendationsFor(
     .from(member)
     .where(eq(member.id, actor.memberId));
   const excluded = await excludedFor(db, actor);
+  const suitsReader = suits(readerBand(actor));
 
   if (me?.historyOptIn) {
     const recent = await db
@@ -130,7 +132,7 @@ export async function recommendationsFor(
       const all = await db
         .select()
         .from(edition)
-        .where(eq(edition.libraryId, actor.libraryId));
+        .where(and(eq(edition.libraryId, actor.libraryId), suitsReader));
       let best: {
         anchor: EditionRow;
         ranked: {
@@ -180,7 +182,14 @@ export async function recommendationsFor(
     .select({ editionId: copy.editionId, n: sql<number>`count(*)::int` })
     .from(loan)
     .innerJoin(copy, eq(copy.id, loan.copyId))
-    .where(and(eq(loan.libraryId, actor.libraryId), gte(loan.issuedAt, since)))
+    .innerJoin(edition, eq(edition.id, copy.editionId))
+    .where(
+      and(
+        eq(loan.libraryId, actor.libraryId),
+        gte(loan.issuedAt, since),
+        suitsReader,
+      ),
+    )
     .groupBy(copy.editionId)
     .orderBy(desc(sql`count(*)`))
     .limit(limit * 3);

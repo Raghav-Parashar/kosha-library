@@ -22,6 +22,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { type Actor, assertCanSee, isStaff, subjectMemberId } from "./actor";
+import { readerBand, suits } from "./ages";
 import {
   audit,
   type Db,
@@ -243,6 +244,8 @@ export async function placeHold(
         and(
           eq(edition.id, input.editionId),
           eq(edition.libraryId, actor.libraryId),
+          // By who is asking: a librarian may hold any book for a young reader.
+          suits(readerBand(actor)),
         ),
       );
     if (!e) throw new DomainError("not_found", "Edition not found");

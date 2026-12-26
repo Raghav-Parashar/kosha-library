@@ -1,6 +1,6 @@
 // Walk the shelves: every classed book in call-number order with its true availability. Public
-// within the library, like search: no reader's data is involved.
-import { availabilityFor, type Db } from "@kosha/core";
+// within the library, like search; a young reader sees the books marked for them.
+import { type AgeBand, availabilityFor, type Db, suits } from "@kosha/core";
 import { edition } from "@kosha/db";
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import type { StackBook } from "@/components/walk/layout";
@@ -11,6 +11,7 @@ export const STACKS_MAX = 1000;
 export async function loadStacks(
   db: Db,
   libraryId: string,
+  age: AgeBand,
 ): Promise<StackBook[]> {
   const rows = await db
     .select({
@@ -23,7 +24,11 @@ export async function loadStacks(
     })
     .from(edition)
     .where(
-      and(eq(edition.libraryId, libraryId), isNotNull(edition.callNumberClass)),
+      and(
+        eq(edition.libraryId, libraryId),
+        isNotNull(edition.callNumberClass),
+        suits(age),
+      ),
     )
     .orderBy(
       asc(edition.callNumberClass),

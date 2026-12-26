@@ -1,3 +1,4 @@
+import type { AgeBand } from "./ages";
 import { DomainError } from "./errors";
 
 export type Role = "member" | "librarian" | "admin";
@@ -11,6 +12,8 @@ export interface Actor {
   memberId: string;
   libraryId: string;
   role: Role;
+  /** Which books this account may see; read it through readerBand(). */
+  ageBand: AgeBand;
   /** Set when signed in as a demo persona. */
   persona?: string | undefined;
 }

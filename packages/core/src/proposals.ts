@@ -3,6 +3,7 @@
 import { aiAction } from "@kosha/db";
 import { and, eq } from "drizzle-orm";
 import type { Actor } from "./actor";
+import { readerBand } from "./ages";
 import { getEdition } from "./catalog";
 import { audit, type Db, inTransaction } from "./context";
 import { DomainError } from "./errors";
@@ -67,7 +68,7 @@ export async function createProposal(
   now = new Date(),
 ): Promise<ProposalRecord> {
   if (input.kind === "hold") {
-    await getEdition(db, actor.libraryId, input.editionId);
+    await getEdition(db, actor.libraryId, input.editionId, readerBand(actor));
   } else {
     const l = await getLoan(db, actor, input.loanId, now);
     if (l.memberId !== actor.memberId || l.returnedAt)

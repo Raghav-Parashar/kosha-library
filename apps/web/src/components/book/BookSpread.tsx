@@ -1,4 +1,6 @@
+import { AgeBandField } from "@/components/books/AgeBandField";
 import { AvailabilityLabel } from "@/components/books/AvailabilityLabel";
+import { SUITS } from "@/components/books/ageBands";
 import { statusOf } from "@/components/books/fromEdition";
 import { MOTION } from "@/design/motion";
 import { BookCover } from "./BookCover";
@@ -96,6 +98,16 @@ export function BookSpread({
             <p className="book-description">{description}</p>
             <p className="book-note">Description from Open Library</p>
           </>
+        )}
+        {data.staff && (
+          <AgeBandField
+            key={data.now}
+            label="Suits"
+            options={SUITS}
+            value={data.staff.ageBand ?? ""}
+            url={`/api/v1/works/${encodeURIComponent(data.workId)}/age-band`}
+            note="Only staff see this. Children’s and teens’ accounts see only books marked for them."
+          />
         )}
       </section>
 

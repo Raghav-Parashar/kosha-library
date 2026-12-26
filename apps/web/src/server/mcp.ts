@@ -1,10 +1,11 @@
 // The catalogue as an MCP server, for assistants outside Kosha. Read-only and public: the same facts
-// the website shows without signing in. It takes no session and has no way to reach member data.
+// the website shows without signing in, so an adult's view (readerBand of nobody). It takes no session and has no way to reach member data.
 import { cleanText, LIMITS } from "@kosha/ai";
 import {
   type EditionSummary,
   getWork,
   isDomainError,
+  readerBand,
   searchCatalog,
   similarWorks,
 } from "@kosha/core";
@@ -16,6 +17,7 @@ import type { ApiDeps } from "./api/context";
 import { nearestWorks } from "./semantic";
 
 const MAX_RESULTS = 10;
+const age = readerBand(null);
 const WorkId = z
   .string()
   .min(1)
@@ -76,6 +78,7 @@ function catalogueServer(deps: ApiDeps, libraryId: string): McpServer {
         const r = await searchCatalog(deps.db, {
           libraryId,
           q: query,
+          age,
           limit,
           now: deps.now(),
           semantic: deps.semantic,
@@ -97,6 +100,7 @@ function catalogueServer(deps: ApiDeps, libraryId: string): McpServer {
         const w = await getWork(deps.db, {
           libraryId,
           workId,
+          age,
           now: deps.now(),
         });
         const about = await describe(deps, workId);
@@ -133,6 +137,7 @@ function catalogueServer(deps: ApiDeps, libraryId: string): McpServer {
         const found = await similarWorks(deps.db, {
           libraryId,
           workId,
+          age,
           near: await nearestWorks(deps.discovery, workId),
           limit: MAX_RESULTS,
         });

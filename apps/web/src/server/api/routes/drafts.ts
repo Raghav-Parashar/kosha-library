@@ -20,7 +20,12 @@ import {
   requireActor,
   toJson,
 } from "../guards";
-import { IdempotencyHeader, problemResponses, Uuid } from "../schemas";
+import {
+  AgeBandSchema,
+  IdempotencyHeader,
+  problemResponses,
+  Uuid,
+} from "../schemas";
 
 const security = [{ session: [] }];
 const Any = z.record(z.string(), z.unknown());
@@ -45,6 +50,7 @@ const Edits = z
     subjects: z.array(z.string().max(80)).max(8),
     callNumberClass: z.string().max(24).nullable(),
     callNumberCutter: z.string().max(12).nullable(),
+    ageBand: AgeBandSchema.nullable(),
   })
   .partial();
 

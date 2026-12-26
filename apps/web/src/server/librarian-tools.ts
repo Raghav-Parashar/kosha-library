@@ -21,6 +21,7 @@ import {
   listHolds,
   listLoans,
   loadLibrary,
+  readerBand,
   searchCatalog,
   similarWorks,
 } from "@kosha/core";
@@ -57,11 +58,17 @@ export function librarianToolsFor(
   discovery: DiscoveryDb | null,
   semantic?: (q: string) => Promise<string[]>,
 ): LibrarianTools {
+  const age = readerBand(actor);
   const loanRefs = new Map<string, string>();
 
   async function work_(workId: string) {
     try {
-      return await getWork(db, { libraryId: actor.libraryId, workId, now });
+      return await getWork(db, {
+        libraryId: actor.libraryId,
+        workId,
+        age,
+        now,
+      });
     } catch (e) {
       if (isDomainError(e) && e.code === "not_found") return null;
       throw e;
@@ -77,7 +84,10 @@ export function librarianToolsFor(
     });
     loanRefs.clear();
     const editions = await Promise.all(
-      page.items.map((l) => getEdition(db, actor.libraryId, l.edition.id)),
+      // "adult": a book already lent to them is theirs to ask about, marked or not.
+      page.items.map((l) =>
+        getEdition(db, actor.libraryId, l.edition.id, "adult"),
+      ),
     );
     return page.items.map((l, i) => {
       const ref = `L${i + 1}`;
@@ -96,6 +106,7 @@ export function librarianToolsFor(
       const r = await searchCatalog(db, {
         libraryId: actor.libraryId,
         q: query,
+        age,
         limit,
         now,
         semantic,
@@ -107,6 +118,7 @@ export function librarianToolsFor(
       const found = await similarWorks(db, {
         libraryId: actor.libraryId,
         workId,
+        age,
         near: await nearestWorks(discovery, workId),
         limit,
       });

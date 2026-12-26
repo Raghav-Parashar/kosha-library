@@ -3,6 +3,7 @@
 import { copy, edition, fine, hold, loan, member } from "@kosha/db";
 import { and, asc, count, eq, inArray, isNull, sql, sum } from "drizzle-orm";
 import { type Actor, requireStaff } from "./actor";
+import type { AgeBand } from "./ages";
 import { type Db, loadLibrary } from "./context";
 import { localDate } from "./dates";
 import { DomainError } from "./errors";
@@ -82,6 +83,8 @@ export interface Ledger {
   displayName: string;
   cardNumber: string;
   memberType: string;
+  /** Which books their account sees. */
+  ageBand: AgeBand;
   /** Whether the member keeps reading history. The history itself is theirs alone. */
   keepsHistory: boolean;
   loans: {
@@ -150,6 +153,7 @@ export async function memberLedger(
     displayName: m.displayName,
     cardNumber: m.cardNumber,
     memberType: m.memberType,
+    ageBand: m.ageBand,
     keepsHistory: m.historyOptIn,
     loans: loans.map((l) => ({
       title: l.title,

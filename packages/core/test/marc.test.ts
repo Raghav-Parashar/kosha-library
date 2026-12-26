@@ -57,6 +57,7 @@ beforeAll(async () => {
     memberId: t.summary.personas[who].memberId,
     libraryId: t.summary.libraryId,
     role,
+    ageBand: "adult",
     persona: who,
   });
   ravi = actor("ravi", "librarian");

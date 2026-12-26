@@ -1,9 +1,15 @@
 // The circulation desk's scans (staff only): a member card, a copy barcode.
 import { createRoute, z } from "@hono/zod-openapi";
-import { deskCopy, deskMember, memberLedger, setClosedDay } from "@kosha/core";
+import {
+  deskCopy,
+  deskMember,
+  memberLedger,
+  setClosedDay,
+  setMemberAgeBand,
+} from "@kosha/core";
 import type { App } from "../context";
 import { guardWrite, rateLimit, requireActor, toJson } from "../guards";
-import { problemResponses, Uuid } from "../schemas";
+import { AgeBandSchema, problemResponses, Uuid } from "../schemas";
 
 const security = [{ session: [] }];
 
@@ -127,6 +133,50 @@ export function registerDesk(app: App) {
         c.get("deps").now(),
       );
       return c.json(toJson(l) as never, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/desk/members/{id}/age-band",
+      tags: ["Desk"],
+      summary:
+        "Staff: whose shelves a member's account sees — a child's, a teen's or an adult's",
+      security,
+      request: {
+        params: z.object({ id: Uuid }),
+        body: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: z.object({ ageBand: AgeBandSchema }),
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "The band",
+          content: {
+            "application/json": {
+              schema: z
+                .object({ memberId: Uuid, ageBand: AgeBandSchema })
+                .openapi("MemberAgeBand"),
+            },
+          },
+        },
+        ...problemResponses(400, 401, 403, 404, 422, 429),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      await guardWrite(c, actor);
+      const r = await setMemberAgeBand(c.get("deps").db, actor, {
+        memberId: c.req.valid("param").id,
+        ageBand: c.req.valid("json").ageBand,
+      });
+      return c.json(toJson(r) as never, 200);
     },
   );
 

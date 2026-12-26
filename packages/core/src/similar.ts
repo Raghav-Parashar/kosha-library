@@ -2,6 +2,7 @@
 // subjects), and joined by rank with the discovery index's nearest neighbours when there are any.
 import { edition } from "@kosha/db";
 import { and, eq, ne } from "drizzle-orm";
+import { type AgeBand, suits } from "./ages";
 import { type EditionSummary, editionSummaries } from "./catalog";
 import type { Db } from "./context";
 import { score } from "./recommendations";
@@ -30,6 +31,8 @@ export async function similarWorks(
   input: {
     libraryId: string;
     workId: string;
+    /** Whose shelves these are: readerBand(actor). */
+    age: AgeBand;
     /** Work ids nearest in meaning, closest first, from the discovery index. */
     near?: string[];
     limit?: number;
@@ -42,6 +45,7 @@ export async function similarWorks(
       and(
         eq(edition.libraryId, input.libraryId),
         eq(edition.workId, input.workId),
+        suits(input.age),
       ),
     )
     .limit(1);
@@ -53,6 +57,7 @@ export async function similarWorks(
       and(
         eq(edition.libraryId, input.libraryId),
         ne(edition.workId, input.workId),
+        suits(input.age),
       ),
     );
   // One edition stands for each work.

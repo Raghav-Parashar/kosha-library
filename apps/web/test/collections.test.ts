@@ -24,6 +24,7 @@ describe("loadCollections", () => {
       h.db,
       d.db as unknown as DiscoveryDb,
       h.libraryId,
+      "adult",
     );
     expect(c.available).toBe(true);
     expect(c.collections.map((x) => x.title)).toEqual([
@@ -39,7 +40,7 @@ describe("loadCollections", () => {
   });
 
   it("says plainly when there is no discovery database", async () => {
-    expect(await loadCollections(h.db, null, h.libraryId)).toEqual({
+    expect(await loadCollections(h.db, null, h.libraryId, "adult")).toEqual({
       available: false,
       collections: [],
     });

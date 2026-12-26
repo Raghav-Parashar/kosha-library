@@ -104,6 +104,7 @@ export async function apiHarness(overrides: Partial<ApiDeps> = {}) {
       memberId: m.id,
       libraryId: m.libraryId,
       role: m.role,
+      ageBand: m.ageBand,
       persona,
     };
   }

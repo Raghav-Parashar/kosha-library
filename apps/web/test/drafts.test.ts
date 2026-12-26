@@ -53,6 +53,7 @@ describe("catalogue drafts API", () => {
     expect(filed.json.copies).toHaveLength(2);
 
     const w = await getWork(h.db, {
+      age: "adult",
       libraryId: h.libraryId,
       workId: filed.json.workId,
     });

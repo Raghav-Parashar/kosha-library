@@ -1,0 +1,1 @@
+ALTER TABLE "edition" ADD COLUMN "age_band" "age_band";

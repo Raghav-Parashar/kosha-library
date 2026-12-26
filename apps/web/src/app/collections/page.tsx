@@ -1,3 +1,4 @@
+import { readerBand } from "@kosha/core";
 import type { Metadata } from "next";
 import { type CSSProperties, Suspense } from "react";
 import { CollectionsView } from "@/components/collections/CollectionsView";
@@ -6,10 +7,11 @@ import { Room } from "@/components/rooms/Room";
 import { libraryIdFor } from "@/server/actor";
 import { loadCollections } from "@/server/collections";
 import { getServices } from "@/server/services";
+import { currentMember } from "@/server/session";
 
 export const metadata: Metadata = { title: "Collections" };
 
-/** Collections (संग्रह): the display table. Open to every visitor; no reader's data is used. */
+/** Collections (संग्रह): the display table. Open to every visitor; a young reader sees the books marked for them. */
 export default function CollectionsPage() {
   return (
     <Room
@@ -28,6 +30,9 @@ export default function CollectionsPage() {
 }
 
 async function CollectionsContent() {
+  // First, because it waits for a real request: read any later, the page is prerendered without the
+  // library's settings and everyone is served that one frozen copy.
+  const me = await currentMember();
   const r = getServices();
   if (!r.ok)
     return (
@@ -53,6 +58,7 @@ async function CollectionsContent() {
     r.services.db,
     r.services.discovery,
     libraryId,
+    readerBand(me.status === "signed-in" ? me.actor : null),
   );
   return <CollectionsView data={data} />;
 }

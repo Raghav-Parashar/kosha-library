@@ -260,3 +260,5 @@ Runs when a room's view first crosses 45% visibility. The delay `d` starts at 12
 **⚠ Built (404, error and offline pages):** one catalogue card on the oak desk, with no motion.
 
 **⚠ Changed (Acquisitions):** the five hold stacks share the paper's width with a gap of 24 px at most. At 110 px each with 40 px gaps, the fifth ran off the paper.
+
+**⚠ Built (age bands):** staff say who a book suits on the book page's left page and on a draft, and whose shelves a member sees on the ledger. The controls are plain selects that save at once, with no motion. In the ledger the select is one 30 px line tall, so the ruling stays under the words. A young reader who opens a hidden book reads "That book isn’t on your shelves", the same words as for a book the library lacks.

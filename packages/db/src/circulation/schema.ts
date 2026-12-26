@@ -126,6 +126,8 @@ export const edition = pgTable(
     callNumberClass: text("call_number_class"),
     callNumberCutter: text("call_number_cutter"),
     coverId: integer("cover_id"),
+    /** The youngest readers it suits, as a librarian judged it. Null: nobody has said, so only adults see it. */
+    ageBand: ageBand("age_band"),
     source: text("source").notNull().default("manual"),
     search: tsvector("search").generatedAlwaysAs(
       (): SQL =>

@@ -1,6 +1,6 @@
 // Collections page data: display tables from the discovery database (spec §4), each book's true
-// availability from circulation. Public within the library: no reader's data is involved.
-import { availabilityFor, type Db } from "@kosha/core";
+// availability from circulation. Public within the library; a young reader sees the books marked for them.
+import { type AgeBand, availabilityFor, type Db, suits } from "@kosha/core";
 import {
   collection,
   collectionItem,
@@ -35,6 +35,7 @@ export async function loadCollections(
   db: Db,
   discovery: DiscoveryDb | null,
   libraryId: string,
+  age: AgeBand,
 ): Promise<CollectionsData> {
   if (!discovery) return { available: false, collections: [] };
   let rows: {
@@ -94,6 +95,7 @@ export async function loadCollections(
           and(
             eq(edition.libraryId, libraryId),
             inArray(edition.workId, workIds),
+            suits(age),
           ),
         )
     : [];
@@ -123,16 +125,19 @@ export async function loadCollections(
   }
   return {
     available: true,
-    collections: rows.map((r) => ({
-      slug: r.slug,
-      title: r.title,
-      description: r.description,
-      books: items
-        .filter((i) => i.collectionId === r.id)
-        .flatMap((i) => {
-          const b = byWork.get(i.workId);
-          return b ? [{ ...b, note: i.note }] : [];
-        }),
-    })),
+    collections: rows
+      .map((r) => ({
+        slug: r.slug,
+        title: r.title,
+        description: r.description,
+        books: items
+          .filter((i) => i.collectionId === r.id)
+          .flatMap((i) => {
+            const b = byWork.get(i.workId);
+            return b ? [{ ...b, note: i.note }] : [];
+          }),
+      }))
+      // A table with nothing on it for a young reader is left out.
+      .filter((c) => age === "adult" || c.books.length > 0),
   };
 }

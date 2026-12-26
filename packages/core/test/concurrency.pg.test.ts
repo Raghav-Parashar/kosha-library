@@ -37,6 +37,7 @@ describe.skipIf(!url)("simultaneous checkouts on Postgres", () => {
       memberId: ravi?.id as string,
       libraryId: ravi?.libraryId as string,
       role: "librarian",
+      ageBand: "adult",
     };
   }
 

@@ -189,6 +189,7 @@ export function registerSystem(app: App) {
         memberId: m.id,
         libraryId: m.libraryId,
         role: m.role,
+        ageBand: m.ageBand,
         persona,
       });
       return c.json((await sessionInfo(c)) as never, 200);

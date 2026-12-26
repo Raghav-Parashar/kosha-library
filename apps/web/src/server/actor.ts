@@ -53,6 +53,7 @@ export async function sessionMember(
       memberId: m.id,
       libraryId: m.libraryId,
       role: m.role,
+      ageBand: m.ageBand,
       persona: m.demoPersona ?? undefined,
     },
   };

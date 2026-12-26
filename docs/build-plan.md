@@ -9,6 +9,7 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 - The librarian: Claude, Groq, Gemini, Workers AI, then the template; proposals only; every tool call audited; evals.
 - ISBN drafts from Open Library, then the Library of Congress.
 - Security headers, error and offline pages, install on a phone.
+- Child-safe shelves: a child's or teen's account sees only books staff have marked for them, in search and in every other room.
 - End-to-end, keyboard and accessibility checks in CI; a Docker image and a [deployment guide](deploy.md).
 
 ## Needs the owner
@@ -20,16 +21,22 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 | Email notices, shared rate limits | Resend and Upstash accounts |
 | Try Gemini and Workers AI | A key each. Neither has answered a real question yet |
 | The 25,000-title catalogue | Permission to download the Open Library dumps (several GB) |
-| Moods, themes and age estimates (`work_ai`) | Permission to install Ollama and download a model |
+| Moods, themes and age estimates (`work_ai`) | Permission to install Ollama and download a model. Until then librarians mark ages one book at a time |
 
 ## Still to build
 
-1. **Child-safe search.** The age filter inside the search SQL. It needs an age band for each book: estimated by the enrichment step above, or set by a librarian. Until then nothing hides an adult title from a child's account.
-2. **Subject check** against id.loc.gov when a draft is filed.
-3. **Answer cache.** Repeat questions cost a model call each. Guided questions already use the template.
-4. **Error reports** to Sentry and traces to Langfuse. `.env.example` lists their keys, but nothing reads them yet.
-5. **Borrowed-together scores** (`work_sim`). Only worth it with real loans; the demo's are invented.
-6. **More than one library.** The spec puts this later.
+1. **Subject check** against id.loc.gov when a draft is filed.
+2. **Answer cache.** Repeat questions cost a model call each. Guided questions already use the template.
+3. **Error reports** to Sentry and traces to Langfuse. `.env.example` lists their keys, but nothing reads them yet.
+4. **Borrowed-together scores** (`work_sim`). Only worth it with real loans; the demo's are invented.
+5. **More than one library.** The spec puts this later.
+
+## Limits of the age filter
+
+- It follows the account. Signed out, the public catalogue shows everything, and so does the MCP server.
+- An unmarked book is hidden from young readers, so their shelves are only as full as the marking. In the demo, 21 books are marked, by our own judgement.
+- Staff can still lend or hold any book for a young reader at the desk.
+- The answer cache must keep each age band's answers apart.
 
 ## Differs from the spec
 

@@ -26,6 +26,7 @@ describe("similarWorks", () => {
   it("finds held books sharing an author or subjects, never the book itself", async () => {
     const r = await similarWorks(t.db, {
       libraryId: t.summary.libraryId,
+      age: "adult",
       workId: "kosha:the-wild-robot",
     });
     expect(r[0]?.edition.workId).toBe("kosha:wild-robot-escapes");
@@ -40,6 +41,7 @@ describe("similarWorks", () => {
   it("adds neighbours in meaning, but only books this library holds", async () => {
     const r = await similarWorks(t.db, {
       libraryId: t.summary.libraryId,
+      age: "adult",
       workId: "kosha:the-wild-robot",
       near: ["OL999W", "kosha:godaan"],
     });
@@ -51,6 +53,7 @@ describe("similarWorks", () => {
     expect(
       await similarWorks(t.db, {
         libraryId: t.summary.libraryId,
+        age: "adult",
         workId: "kosha:nope",
       }),
     ).toEqual([]);
@@ -59,7 +62,12 @@ describe("similarWorks", () => {
 
 describe("search by meaning", () => {
   const search = (q: string, semantic: (q: string) => Promise<string[]>) =>
-    searchCatalog(t.db, { libraryId: t.summary.libraryId, q, semantic });
+    searchCatalog(t.db, {
+      libraryId: t.summary.libraryId,
+      age: "adult",
+      q,
+      semantic,
+    });
 
   it("adds close books when the words match nothing, and still logs a miss", async () => {
     const r = await search("zzqx vvkw", async () => [
@@ -90,6 +98,7 @@ describe("search by meaning", () => {
     });
     const many = await searchCatalog(t.db, {
       libraryId: t.summary.libraryId,
+      age: "adult",
       q: "introduction to",
     });
     expect(asked).toBe(many.total < 8 ? 1 : 0);

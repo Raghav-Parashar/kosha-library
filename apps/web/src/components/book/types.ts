@@ -1,4 +1,4 @@
-import type { CopyLine, QueuePosition } from "@kosha/core";
+import type { AgeBand, CopyLine, QueuePosition } from "@kosha/core";
 
 export interface BookEdition {
   id: string;
@@ -57,6 +57,7 @@ export interface BookData {
   discovery: { subjects: string[]; description: string | null } | null;
   signedIn: boolean;
   you: BookYou | null; // null when signed out
+  staff: { ageBand: AgeBand | null } | null; // null unless library staff are asking
   timezone: string;
   now: string; // ISO instant the page was read, for due-date notes
   pickupShelf: string;

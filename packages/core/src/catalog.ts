@@ -1,6 +1,7 @@
 // Catalogue reads and keyword + trigram search over the library's editions. Open to anyone (an OPAC).
 import { copy, edition, hold, rowsOf, searchLog } from "@kosha/db";
 import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { type AgeBand, suits } from "./ages";
 import { type Db, loadLibrary } from "./context";
 import { localDate } from "./dates";
 import { DomainError } from "./errors";
@@ -146,12 +147,17 @@ export async function editionSummaries(
 export interface SearchInput extends PageRequest {
   libraryId: string;
   q: string;
+  /** Whose shelves these are: readerBand(actor). */
+  age: AgeBand;
   /**
    * Work ids close in meaning to the query, closest first. Asked only when the words themselves
    * match little, so most searches never spend an embedding.
    */
   semantic?: ((q: string) => Promise<string[]>) | undefined;
-  /** Write the anonymised search log (first page only). */
+  /**
+   * Write the anonymised search log (first page only). A young reader's search is never logged: a
+   * hidden book would read as one the library lacks.
+   */
   log?: boolean | undefined;
   now?: Date | undefined;
 }
@@ -185,6 +191,7 @@ export async function searchCatalog(
            count(*) over () as total
     from edition e, q
     where e.library_id = ${input.libraryId}
+      and ${suits(input.age, sql`e.age_band`)}
       and (e.search @@ q.en or e.search @@ q.simple or e.title % ${q} or ${q} <% e.title or ${q} <% e.author_line)
     order by (ts_rank_cd(e.search, q.en) + ts_rank_cd(e.search, q.simple)) * 2
              + greatest(similarity(e.title, ${q}), word_similarity(${q}, e.title), word_similarity(${q}, e.author_line)) desc,
@@ -199,7 +206,7 @@ export async function searchCatalog(
   }>(result);
   const total = Number(hits[0]?.total ?? 0);
 
-  if (input.log !== false && offset === 0) {
+  if (input.log !== false && offset === 0 && input.age === "adult") {
     const lib = await loadLibrary(db, input.libraryId);
     await db.insert(searchLog).values({
       libraryId: input.libraryId,
@@ -216,7 +223,7 @@ export async function searchCatalog(
     input.semantic && offset === 0 && total < SEMANTIC_BELOW && total < limit
       ? await semanticIds(
           db,
-          input.libraryId,
+          input,
           await input.semantic(q),
           new Set(page.map((h) => h.id)),
           limit - page.length,
@@ -245,7 +252,7 @@ export async function searchCatalog(
 /** This library's editions of the works given, in their order, leaving out ones already shown. */
 async function semanticIds(
   db: Db,
-  libraryId: string,
+  { libraryId, age }: Pick<SearchInput, "libraryId" | "age">,
   workIds: string[],
   shown: Set<string>,
   room: number,
@@ -255,7 +262,11 @@ async function semanticIds(
     .select({ id: edition.id, workId: edition.workId })
     .from(edition)
     .where(
-      and(eq(edition.libraryId, libraryId), inArray(edition.workId, workIds)),
+      and(
+        eq(edition.libraryId, libraryId),
+        inArray(edition.workId, workIds),
+        suits(age),
+      ),
     );
   const done = new Set(
     rows.filter((r) => shown.has(r.id)).map((r) => r.workId),
@@ -272,12 +283,19 @@ export async function getEdition(
   db: Db,
   libraryId: string,
   editionId: string,
+  age: AgeBand,
 ): Promise<EditionSummary> {
   if (!UUID.test(editionId)) throw new DomainError("not_found");
   const rows = await db
     .select()
     .from(edition)
-    .where(and(eq(edition.id, editionId), eq(edition.libraryId, libraryId)));
+    .where(
+      and(
+        eq(edition.id, editionId),
+        eq(edition.libraryId, libraryId),
+        suits(age),
+      ),
+    );
   const [s] = await editionSummaries(db, rows);
   if (!s) throw new DomainError("not_found");
   return s;
@@ -285,6 +303,8 @@ export async function getEdition(
 
 export interface ListEditionsInput extends PageRequest {
   libraryId: string;
+  /** Whose shelves these are: readerBand(actor). */
+  age: AgeBand;
   workId?: string | undefined;
 }
 
@@ -294,7 +314,7 @@ export async function listEditions(
 ): Promise<Page<EditionSummary>> {
   const limit = clampLimit(input.limit);
   const cursor = decodeCursor(input.cursor, ["title", "id"] as const);
-  const filters = [eq(edition.libraryId, input.libraryId)];
+  const filters = [eq(edition.libraryId, input.libraryId), suits(input.age)];
   if (input.workId) filters.push(eq(edition.workId, input.workId));
   if (cursor) {
     const title = String(cursor.title);
@@ -334,7 +354,7 @@ export interface WorkView {
 /** A work as this library holds it: its editions, combined availability and the wait for a new hold. */
 export async function getWork(
   db: Db,
-  input: { libraryId: string; workId: string; now?: Date },
+  input: { libraryId: string; workId: string; age: AgeBand; now?: Date },
 ): Promise<WorkView> {
   const now = input.now ?? new Date();
   const rows = await db
@@ -344,6 +364,7 @@ export async function getWork(
       and(
         eq(edition.libraryId, input.libraryId),
         eq(edition.workId, input.workId),
+        suits(input.age),
       ),
     )
     .orderBy(asc(edition.year), asc(edition.id));
@@ -402,6 +423,8 @@ export interface CopyView {
 
 export interface ListCopiesInput extends PageRequest {
   libraryId: string;
+  /** Whose shelves these are: readerBand(actor). */
+  age: AgeBand;
   editionId?: string | undefined;
   barcode?: string | undefined;
 }
@@ -412,7 +435,7 @@ export async function listCopies(
 ): Promise<Page<CopyView>> {
   const limit = clampLimit(input.limit);
   const cursor = decodeCursor(input.cursor, ["a"] as const);
-  const filters = [eq(copy.libraryId, input.libraryId)];
+  const filters = [eq(copy.libraryId, input.libraryId), suits(input.age)];
   if (input.editionId) {
     if (!UUID.test(input.editionId)) return { items: [], nextCursor: null };
     filters.push(eq(copy.editionId, input.editionId));
@@ -429,6 +452,7 @@ export async function listCopies(
       status: copy.status,
     })
     .from(copy)
+    .innerJoin(edition, eq(edition.id, copy.editionId))
     .where(and(...filters))
     .orderBy(asc(copy.accessionNo))
     .limit(limit + 1);

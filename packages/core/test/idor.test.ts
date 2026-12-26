@@ -73,6 +73,7 @@ beforeAll(async () => {
     memberId: librarian?.id as string,
     libraryId: other?.id as string,
     role: "librarian",
+    ageBand: "adult",
   };
   expect(victimLoan && victimHold && victimFine).toBeTruthy();
 });
