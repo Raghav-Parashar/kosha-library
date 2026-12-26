@@ -1,0 +1,2 @@
+# Not a secret: the line sets the AI keys to empty strings so the end-to-end run uses no live model.
+27191d55f7d84a3ca7c0f635d32955f39e80be03:tools/e2e/run.sh:generic-api-key:28
