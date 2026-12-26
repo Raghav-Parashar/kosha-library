@@ -1,8 +1,10 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import type { CircuitBreaker, ProviderEntry } from "@kosha/ai";
+import type { AnswerStore, CircuitBreaker, ProviderEntry } from "@kosha/ai";
 import type { Actor, Db, IsbnLookup, Sender, SubjectLookup } from "@kosha/core";
 import type { DiscoveryDb } from "@kosha/db";
+import type { TraceSink } from "../ai-traces";
 import type { Auth } from "../auth";
+import type { ErrorReporter } from "../error-reports";
 import type { RateLimiter } from "./rate-limit";
 
 export interface ApiDeps {
@@ -19,6 +21,12 @@ export interface ApiDeps {
     timeouts?: { firstChunkMs: number; totalMs: number };
   };
   aiTurnsPerDay: number;
+  /** Recent librarian answers. Absent: every live question costs a model call. */
+  answers?: AnswerStore | undefined;
+  /** One trace a librarian turn (see server/ai-traces.ts). Absent: none. */
+  trace?: TraceSink | undefined;
+  /** Unexpected errors (see server/error-reports.ts). Absent: the log only. */
+  reportError?: ErrorReporter | undefined;
   librarySlug: string;
   trustedOrigins: string[];
   cronSecret: string | undefined;

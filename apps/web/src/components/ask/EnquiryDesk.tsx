@@ -355,11 +355,13 @@ export function EnquiryDesk({
               } else {
                 setLiveText(full);
               }
+              // The answer ends here; the server may keep the stream open a moment for its records.
+              setStreaming(false);
+              // Titles, not tokens: ids are valid only from this turn's tools.
+              setHistory((h) => withTurn(h, text, full, seen));
               break;
           }
         }
-        // Titles, not tokens: ids are valid only from this turn's tools.
-        setHistory((h) => withTurn(h, text, full, seen));
       } catch {
         if (id === run.current && !ac.signal.aborted) setError(NO_ANSWER);
       } finally {

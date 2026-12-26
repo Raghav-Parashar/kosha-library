@@ -1,7 +1,12 @@
 // The AI librarian (spec §4). Chat streams over SSE; only the member's own confirm runs a proposal.
 import { createRoute, z } from "@hono/zod-openapi";
-import { runLibrarian, type Source } from "@kosha/ai";
-import { cancelProposal, confirmProposal } from "@kosha/core";
+import {
+  type Attempt,
+  type Intent,
+  runLibrarian,
+  type Source,
+} from "@kosha/ai";
+import { cancelProposal, confirmProposal, readerBand } from "@kosha/core";
 import { streamSSE } from "hono/streaming";
 import { auditedTools } from "../../audited-tools";
 import { librarianToolsFor } from "../../librarian-tools";
@@ -61,10 +66,7 @@ export function registerAi(app: App) {
       await rateLimit(c, "ai", actor.userId);
       const { message, history, mode } = c.req.valid("json");
       const deps = c.get("deps");
-      // The template answer itself has no budget: only live model turns spend one.
-      const live = mode !== "template" && deps.librarian.providers.length > 0;
-      const overBudget = live && (await spendAiTurn(c, actor));
-      const { tools, record } = auditedTools(
+      const { tools, record, calls } = auditedTools(
         librarianToolsFor(
           deps.db,
           actor,
@@ -79,6 +81,10 @@ export function registerAi(app: App) {
         const abort = new AbortController();
         stream.onAbort(() => abort.abort());
         let source: Source | "stopped" = "stopped";
+        let intent: Intent | null = null;
+        let cached = false;
+        const attempts: Attempt[] = [];
+        const startedAt = Date.now();
         try {
           for await (const ev of runLibrarian({
             providers: deps.librarian.providers,
@@ -87,15 +93,28 @@ export function registerAi(app: App) {
             tools,
             message,
             history,
-            forceTemplate: mode === "template" || overBudget,
+            // 0 turns live AI off, and the answers it gave before with it.
+            forceTemplate: mode === "template" || deps.aiTurnsPerDay <= 0,
+            // The template and a kept answer have no budget: only a live model turn spends one.
+            mayAskModel: async () => !(await spendAiTurn(c, actor)),
+            cache: deps.answers && {
+              store: deps.answers,
+              scope: `${actor.libraryId}:${readerBand(actor)}`,
+            },
+            onAttempt: (a) => attempts.push(a),
             signal: abort.signal,
           })) {
-            if (ev.type === "done") source = ev.source;
+            if (ev.type === "intent") intent = ev.intent;
+            if (ev.type === "done") {
+              source = ev.source;
+              cached = ev.cached ?? false;
+            }
             await stream.writeSSE({ event: ev.type, data: JSON.stringify(ev) });
           }
         } catch (err) {
           if (abort.signal.aborted) return; // the client is gone
           console.error("[ai]", err);
+          await deps.reportError?.(err, { kind: "librarian" });
           await stream.writeSSE({
             event: "error",
             data: JSON.stringify({
@@ -109,7 +128,16 @@ export function registerAi(app: App) {
             data: JSON.stringify({ type: "done", source: "template" }),
           });
         } finally {
-          await record(source);
+          await record(source, cached);
+          await deps.trace?.({
+            intent,
+            source,
+            cached,
+            startedAt,
+            ms: Date.now() - startedAt,
+            attempts,
+            tools: calls.map(({ tool, ok }) => ({ tool, ok })),
+          });
         }
       }) as never;
     },

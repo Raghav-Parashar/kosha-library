@@ -23,13 +23,15 @@ export function auditedTools(tools: LibrarianTools, db: Db, actor: Actor) {
   ) as unknown as LibrarianTools;
 
   return {
+    calls: calls as readonly { tool: string; ok: boolean }[],
     tools: logged,
     /** One row per turn. The answer has gone out already, so a failed write is only reported. */
-    async record(source: Source | "stopped") {
+    async record(source: Source | "stopped", cached = false) {
       if (calls.length === 0) return;
       try {
         await audit(db, actor, "ai.tools", "ai_turn", crypto.randomUUID(), {
           source,
+          ...(cached ? { cached } : {}),
           calls,
         });
       } catch (err) {

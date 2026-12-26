@@ -73,7 +73,7 @@ It resets the demo library in that database, so point it only at a throwaway dat
 | `KOSHA_LIBRARY_SLUG` | `central` | The library the API serves. |
 | `CRON_SECRET` | none | Enables `GET /api/v1/internal/daily` and `/internal/demo-reset` with `Authorization: Bearer …` (Vercel Cron). |
 | `RESEND_API_KEY`, `KOSHA_EMAIL_FROM` | none | Both turn on email notices. Without them notices wait in the outbox. |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | none | Both move rate limits to shared Redis. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | none | Both move rate limits and the librarian's recent answers to shared Redis. |
 | `DEMO_ANCHOR` | `2026-12-09` | The demo's "today" for the seed and the reset. `today` uses the current date in IST. |
 | `ANTHROPIC_API_KEY` | none | Turns Claude on as the first provider in the chain. |
 | `GROQ_API_KEY` | none | Turns Groq on as the next provider. |
@@ -83,6 +83,9 @@ It resets the demo library in that database, so point it only at a throwaway dat
 | `KOSHA_CLAUDE_MODEL` | `claude-haiku-5-5` | Overrides Claude's model. |
 | `KOSHA_GROQ_MODEL` | `qwen/qwen3.8-27b` | Overrides Groq's model. |
 | `KOSHA_AI_TURNS_PER_DAY` | `30` | Live model turns per persona session per day. Past it the template answers. |
+| `SENTRY_DSN` | none | Sends unexpected server errors to Sentry (see "Monitoring"). |
+| `LANGFUSE_SECRET_KEY`, `LANGFUSE_PROJECT_ID` | none | Both send one trace a librarian turn to Langfuse. |
+| `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` | Langfuse's EU region. US: `https://us.cloud.langfuse.com`. |
 
 ## What is in each package
 
@@ -217,6 +220,10 @@ curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)
 - **Grounding guard.** Library questions must call a tool first, and an answer is kept only if it cites a book a tool returned this turn, drops no tokens, claims no hold or renewal without a matching proposal, names no date `my_loans` didn't return (a written year must match) unless it echoes a date the member wrote this turn exactly as written, and gives no wait `check_availability` didn't return. Otherwise the template replaces it. A true demo wait the answer didn't label is kept, with " (Wait times here are demo estimates.)" added.
 - **Holds already had.** `propose_hold` makes no slip when the member already has an open hold on the book or has it on loan; the template says so ("You already have a hold on …", "You already have … on loan").
 - **Budget.** `KOSHA_AI_TURNS_PER_DAY` (default 30) caps live model turns per persona session per day (`demo_quota.ai_turns`). Past it, the turn is answered by the template. `0` turns live AI off for every ask; an empty or invalid value means 30. Template-mode asks and asks with no provider cost nothing.
+- **Recent answers.** A repeated question is answered again without a model call for up to an hour (`packages/ai/src/answer-cache.ts`), in Redis or in memory. It costs no turn, and `done` carries `cached: true`.
+  - An answer is used again only while every book it names has the same copies, queue and wait as when it was written. Otherwise the model is asked.
+  - Never kept: answers that looked at the member's loans or holds, made a slip or named a date, and anything asked mid-conversation. Libraries and age bands never share answers.
+  - Questions match on their words, not on meaning as the spec had it: "Is Emma available?" and "Is Persuasion available?" are too alike for that.
 - **Audit.** Each turn that uses tools writes one `ai.tools` row: which tools ran, whether each worked, who answered and the ids of any slips. It never holds the question or the book.
 - **Care.** A first-person message about self-harm gets a fixed reply with the Tele-MANAS (14416) and emergency (112) numbers. No model or tool runs.
 - **Rate limit.** The `ai` bucket allows 10 asks a minute per user.
@@ -230,7 +237,7 @@ curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)
 | `proposal` | `{ proposal }` with `actionId`, `kind` and the slip; one per proposal |
 | `replace` | `{ text }`: the template took over after text had started; or a model answer whose final step followed narration (text before a tool call), with `done.source` still the model's name |
 | `error` | `{ message }`: the stream failed after it began; followed by `done` |
-| `done` | `{ source: "claude" \| "groq" \| "gemini" \| "cloudflare" \| "template" }` |
+| `done` | `{ source: "claude" \| "groq" \| "gemini" \| "cloudflare" \| "template", cached? }` |
 
 - **Proposals.** `propose_hold` and `propose_renewal` write a pending `ai_action` row and return its id and the slip. It expires 30 minutes after creation. Confirm runs the hold or renewal with the session's actor, only for that member's own action (another's answers `not_found`), and counts against the demo write cap. Cancel is "Not now".
 - **PII allow-list.** A model sees only the system instructions, the member's own words (sanitised; the last 4 history turns, with titles in place of book tokens) and tool data built from an allow-list of fields: book id, title, author, year, call number and counts; for loans, a per-turn ref (`L1`…), title, due date and overdue flag. No name, email or member id reaches a model, and no tool takes one. Book metadata is stripped of HTML and control characters.
@@ -253,6 +260,13 @@ curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)
 4. sends the outbox by email, if Resend is configured.
 
 Every step can run again safely. Demo personas, unverified addresses and notices that are no longer true are marked in `notification.skipped_reason` and never sent; a failed send stays for the next day. The notice id goes to Resend as an idempotency key.
+
+## Monitoring
+
+Both are off until their keys are set, use plain HTTP with no SDK, and wait at most 1.5 s. Neither puts anything in the browser. They were built from the providers' documentation and have not been tried with a real account yet.
+
+- **Sentry** gets unexpected API and page-rendering errors: the error's type, code, stack and route. It never gets the message (a database error's message holds the query's values), and ids are taken out of paths. Errors in the browser are not reported.
+- **Langfuse** gets one trace a librarian turn: intent, who answered, time, tokens, how each model did and which tools ran. It never gets the question, the answer, a book or who asked.
 
 ## Discovery pipelines and semantic search
 

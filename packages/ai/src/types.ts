@@ -102,4 +102,5 @@ export type LibrarianEvent =
   | { type: "proposal"; proposal: Proposal }
   | { type: "replace"; text: string }
   | { type: "error"; message: string }
-  | { type: "done"; source: Source };
+  /** `cached`: an answer given before, checked against the shelves again. */
+  | { type: "done"; source: Source; cached?: true };

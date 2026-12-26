@@ -1,6 +1,7 @@
 // One librarian turn (spec §3): route, try each provider (tools, ≤4 calls, 8 s to first chunk,
 // 30 s total), fall back to the template. Yields intent → cards → text → proposal → done.
 import { APICallError, isStepCount, streamText } from "ai";
+import { type AnswerCache, keepAnswer, recallAnswer } from "./answer-cache";
 import type { CircuitBreaker, FaultKind } from "./breaker";
 import {
   type DateMention,
@@ -150,14 +151,42 @@ export function acceptable(
 /** Added to an answer that gives a demo wait without saying so (the answer is otherwise kept). */
 export const DEMO_NOTE = " (Wait times here are demo estimates.)";
 
+/** How one provider did on one turn, for monitoring. */
+export interface Attempt {
+  provider: ProviderEntry["name"];
+  model: string;
+  /** nothing-found: an honest answer to an empty search. left: the reader went away. */
+  outcome:
+    | "answered"
+    | "nothing-found"
+    | "rejected"
+    | "empty"
+    | "failed"
+    | "left";
+  /** The provider's HTTP status, when it refused. */
+  status?: number;
+  startedAt: number;
+  ms: number;
+  /** Milliseconds to the first words. */
+  firstTextMs?: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export interface LibrarianOptions {
   providers: ProviderEntry[];
   breaker: CircuitBreaker;
   tools: LibrarianTools;
   message: string;
   history?: Turn[] | undefined;
-  /** Guided demo questions and spent budgets skip the models. */
+  /** Guided demo questions skip the models, and the answers they gave. */
   forceTemplate?: boolean | undefined;
+  /** Asked once, just before the first model call. False (a spent budget): the template answers. */
+  mayAskModel?: (() => Promise<boolean>) | undefined;
+  /** Recent answers. Only a question with no conversation behind it uses them. */
+  cache?: AnswerCache | undefined;
+  /** Told how each model attempt went. Carries no words from the member or the model. */
+  onAttempt?: ((a: Attempt) => void) | undefined;
   timeouts?: { firstChunkMs: number; totalMs: number } | undefined;
   signal?: AbortSignal | undefined;
 }
@@ -224,7 +253,19 @@ export async function* runLibrarian(
   const route = routeMessage(message);
   yield { type: "intent", intent: route.intent };
 
-  if (!o.forceTemplate) {
+  const live = !o.forceTemplate && o.providers.length > 0;
+  const cache = o.history?.length ? undefined : o.cache;
+  if (live && cache) {
+    const kept = await recallAnswer(cache, route.intent, message, o.tools);
+    if (kept) {
+      yield { type: "cards", items: kept.cards };
+      yield { type: "text", delta: kept.text };
+      yield { type: "done", source: kept.source, cached: true };
+      return;
+    }
+  }
+
+  if (live && (!o.mayAskModel || (await o.mayAskModel()))) {
     // Providers that hang one after another must not keep the reader waiting: no new one is tried
     // once the first two could have timed out, and the template answers.
     const { firstChunkMs } = o.timeouts ?? TIMEOUTS;
@@ -233,6 +274,20 @@ export async function* runLibrarian(
       if (Date.now() - started >= 2 * firstChunkMs) break;
       if (!o.breaker.canTry(p.name)) continue;
       const state = newTurnState();
+      const attempt: Attempt = {
+        provider: p.name,
+        model: typeof p.model === "string" ? p.model : p.model.modelId,
+        // Until something else is known: the consumer may stop listening at any point.
+        outcome: "left",
+        startedAt: Date.now(),
+        ms: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+      };
+      const ended = (outcome: Attempt["outcome"]) => {
+        attempt.outcome = outcome;
+        attempt.ms = Date.now() - attempt.startedAt;
+      };
       // Echoing a date the member wrote is no invention, but only exactly as written.
       for (const d of mentionedDates(message)) state.echoDates.add(dateKey(d));
       const allowed = () => new Set(state.cards.keys());
@@ -271,6 +326,8 @@ export async function* runLibrarian(
             stepText = "";
             stepDropped = 0;
           } else if (part.type === "finish-step") {
+            attempt.inputTokens += part.usage.inputTokens ?? 0;
+            attempt.outputTokens += part.usage.outputTokens ?? 0;
             const tail = filter.flush();
             stepDropped += filter.dropped;
             filter = new TokenFilter(allowed);
@@ -286,6 +343,7 @@ export async function* runLibrarian(
             cardsSent = state.cards.size;
             yield { type: "cards", items: [...state.cards.values()] };
           } else if (part.type === "text-delta") {
+            attempt.firstTextMs ??= Date.now() - attempt.startedAt;
             const safe = filter.push(part.text);
             if (safe) {
               text += safe;
@@ -317,6 +375,7 @@ export async function* runLibrarian(
           // An asker might provoke an empty answer: count it, and end the turn with the template.
           o.breaker.failure(p.name, "ambiguous");
           settled = true;
+          ended("empty");
           yield* fromTemplate(route, o.tools, text !== "");
           return;
         }
@@ -327,6 +386,7 @@ export async function* runLibrarian(
           if (verdict === "fault") o.breaker.failure(p.name, "ambiguous");
           else o.breaker.success(p.name);
           settled = true;
+          ended(verdict === "fault" ? "rejected" : "nothing-found");
           yield* fromTemplate(route, o.tools, true);
           return;
         }
@@ -344,11 +404,22 @@ export async function* runLibrarian(
         }
         o.breaker.success(p.name);
         settled = true;
+        ended("answered");
         const ids = new Set(referencedIds(shown));
         const cards = [...state.cards.values()].filter((c) =>
           ids.has(c.workId),
         );
         yield* finish(cards, state.proposals, p.name);
+        // After "done": keeping the answer never makes this reader wait.
+        if (cache)
+          await keepAnswer(
+            cache,
+            route.intent,
+            message,
+            { source: p.name, text: shown },
+            state,
+            o.tools,
+          );
         return;
       } catch (err) {
         if (o.signal?.aborted) {
@@ -360,6 +431,9 @@ export async function* runLibrarian(
         }
         o.breaker.failure(p.name, faultKind(err, fromStream));
         settled = true;
+        ended("failed");
+        if (APICallError.isInstance(err) && err.statusCode)
+          attempt.status = err.statusCode;
         if (text) {
           yield* fromTemplate(route, o.tools, true);
           return;
@@ -367,6 +441,8 @@ export async function* runLibrarian(
       } finally {
         // The consumer abandoned the generator mid-attempt.
         if (!settled) o.breaker.release(p.name);
+        if (attempt.outcome === "left") ended("left");
+        o.onAttempt?.(attempt);
       }
     }
   }

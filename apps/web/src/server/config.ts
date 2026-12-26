@@ -19,6 +19,13 @@ export interface ServerConfig {
   email: { apiKey: string; from: string } | undefined;
   /** Upstash Redis (free tier) for rate limits shared by every server instance. */
   redis: { url: string; token: string } | undefined;
+  /** Sentry (free tier): server errors, without their messages. */
+  sentryDsn: string | undefined;
+  /** Langfuse (free tier): one trace a librarian turn, without its words. */
+  langfuse: { url: string; secretKey: string; projectId: string } | undefined;
+  /** "production", "preview" or "development", and the commit, for the monitors. */
+  environment: string;
+  release: string | undefined;
   production: boolean;
 }
 
@@ -61,6 +68,17 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
             token: env.UPSTASH_REDIS_REST_TOKEN,
           }
         : undefined,
+    sentryDsn: env.SENTRY_DSN || undefined,
+    langfuse:
+      env.LANGFUSE_SECRET_KEY && env.LANGFUSE_PROJECT_ID
+        ? {
+            url: env.LANGFUSE_BASE_URL || "https://cloud.langfuse.com",
+            secretKey: env.LANGFUSE_SECRET_KEY,
+            projectId: env.LANGFUSE_PROJECT_ID,
+          }
+        : undefined,
+    environment: env.VERCEL_ENV || (production ? "production" : "development"),
+    release: env.VERCEL_GIT_COMMIT_SHA || undefined,
     production,
   };
 }

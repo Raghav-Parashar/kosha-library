@@ -1,6 +1,14 @@
 // Builds the API once per server instance from the environment. Server-only.
-import { CircuitBreaker, embedderFromEnv, providersFromEnv } from "@kosha/ai";
+import {
+  CircuitBreaker,
+  embedderFromEnv,
+  MemoryAnswerStore,
+  providersFromEnv,
+} from "@kosha/ai";
+import { langfuseSink } from "../ai-traces";
+import { UpstashAnswerStore } from "../answer-store";
 import { resendSender } from "../email";
+import { sentryReporter } from "../error-reports";
 import { isbnLookup } from "../isbn-lookup";
 import { semanticSearch } from "../semantic";
 import { getServices } from "../services";
@@ -57,6 +65,19 @@ export function getApiHandler(): Handler {
         breaker: new CircuitBreaker(),
       },
       aiTurnsPerDay: config.aiTurnsPerDay,
+      answers: config.redis
+        ? new UpstashAnswerStore(config.redis)
+        : new MemoryAnswerStore(),
+      trace: config.langfuse
+        ? langfuseSink({ ...config.langfuse, environment: config.environment })
+        : undefined,
+      reportError: config.sentryDsn
+        ? sentryReporter({
+            dsn: config.sentryDsn,
+            environment: config.environment,
+            release: config.release,
+          })
+        : undefined,
       librarySlug: config.librarySlug,
       trustedOrigins: config.trustedOrigins,
       cronSecret: config.cronSecret,

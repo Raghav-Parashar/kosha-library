@@ -30,6 +30,8 @@ export interface TurnState {
   standing: Map<string, "held" | "on_loan">;
   /** Waits tools returned this turn: the only waits an answer may give. */
   waits: ToolWait[];
+  /** A tool looked at, or acted for, this member: the answer is theirs alone. */
+  personal: boolean;
 }
 
 export function newTurnState(): TurnState {
@@ -41,6 +43,7 @@ export function newTurnState(): TurnState {
     echoDates: new Set(),
     waits: [],
     standing: new Map(),
+    personal: false,
   };
 }
 
@@ -171,6 +174,7 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
       inputSchema: z.object({}),
       execute: () =>
         guard("my_loans", async () => {
+          state.personal = true;
           const loans = await tools.myLoans();
           remember(loans.map((l) => l.card));
           for (const l of loans) state.dates.add(l.dueDate);
@@ -188,6 +192,7 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
       inputSchema: WorkIdInput,
       execute: ({ workId }) =>
         guard("propose_hold", async () => {
+          state.personal = true;
           const p = await tools.proposeHold(workId);
           if ("refused" in p) {
             state.standing.set(
@@ -209,6 +214,7 @@ export function librarianToolSet(tools: LibrarianTools, state: TurnState) {
       inputSchema: z.object({ loanRef: z.string().regex(/^L\d{1,2}$/) }),
       execute: ({ loanRef }) =>
         guard("propose_renewal", async () => {
+          state.personal = true;
           const p = await tools.proposeRenewal(loanRef);
           state.proposals.push(p);
           return {

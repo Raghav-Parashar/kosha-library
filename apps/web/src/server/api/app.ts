@@ -96,10 +96,16 @@ export function createApi(deps: ApiDeps): App {
       code: "not_found",
     }),
   );
-  app.onError((err, c) => {
+  app.onError(async (err, c) => {
     const p = problemFrom(err, new URL(c.req.url).pathname);
-    if (p.status >= 500 && !(err instanceof ProblemError))
+    if (p.status >= 500 && !(err instanceof ProblemError)) {
       console.error("[api]", err);
+      await deps.reportError?.(err, {
+        kind: "api",
+        method: c.req.method,
+        path: c.req.path,
+      });
+    }
     const headers: Record<string, string> = {};
     if (p.status === 429 && typeof p.retryAfterSeconds === "number") {
       headers["retry-after"] = String(p.retryAfterSeconds);
