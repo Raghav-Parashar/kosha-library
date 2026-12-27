@@ -190,7 +190,7 @@ Errors are RFC 9457 `application/problem+json` with a stable `code`, for example
 | POST | `/me/password` | signed in | Body `{ current, next }` |
 | POST | `/session/reset` | anyone | Body `{ cardNumber }`. Mails a password link if the card has a confirmed address; always 202 |
 | POST | `/session/email/confirm` | anyone | Body `{ token }` from the confirmation link |
-| GET, PUT, DELETE | `/me/email` | signed in | Your address. PUT `{ email, password }` sends the link |
+| GET, PUT, DELETE | `/me/email` | signed in | Your address. PUT `{ email, password }` sends the link; DELETE `{ password }` removes it |
 | POST | `/me/close` | signed in | Body `{ password }`. Closes your account |
 | POST | `/desk/members/{id}/close` | staff | Closes a member's account |
 | POST | `/desk/members` | staff | Registers a member; answers with the setup code, once |

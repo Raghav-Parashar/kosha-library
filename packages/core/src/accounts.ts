@@ -18,7 +18,16 @@ import {
   session,
   user,
 } from "@kosha/db";
-import { and, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
 import { type Actor, type Role, requireStaff } from "./actor";
 import type { AgeBand } from "./ages";
 import { audit, type Db, inTransaction, loadLibrary } from "./context";
@@ -686,6 +695,29 @@ export async function requestEmail(
       "That doesn’t look like an email address.",
     );
   const lib = await loadLibrary(db, actor.libraryId);
+  const token = randomBytes(32).toString("base64url");
+  // The token is written under the row's lock, and only while the password the caller has just
+  // given still stands: a setup code issued at the desk in the same moment wins.
+  await inTransaction(db, async (tx) => {
+    const [row] = await tx
+      .select({ userId: member.userId })
+      .from(member)
+      .where(eq(member.id, m.id))
+      .for("update");
+    if (!row?.userId || !(await passwordHashOf(tx, row.userId)))
+      throw new DomainError(
+        "invalid_state",
+        "Your sign-in has changed. Sign in again first.",
+      );
+    await tx
+      .update(member)
+      .set({
+        pendingEmail: email,
+        emailTokenHash: sha256(token).toString("hex"),
+        emailTokenExpiresAt: new Date(now.getTime() + SIGN_IN.emailLinkMs),
+      })
+      .where(eq(member.id, m.id));
+  });
   // Whoever reads the old address hears that a change was asked for, in case it wasn't them.
   if (m.emailVerifiedAt && m.email && m.email !== email)
     await input
@@ -696,15 +728,6 @@ export async function requestEmail(
         text: `Someone signed in to your ${lib.name} card asked to change its email address. This address stays until the new one is confirmed.\n\nIf it wasn’t you, change your password on the Privacy page, or ask at the desk for a new setup code.`,
       })
       .catch(() => {});
-  const token = randomBytes(32).toString("base64url");
-  await db
-    .update(member)
-    .set({
-      pendingEmail: email,
-      emailTokenHash: sha256(token).toString("hex"),
-      emailTokenExpiresAt: new Date(now.getTime() + SIGN_IN.emailLinkMs),
-    })
-    .where(eq(member.id, m.id));
   try {
     await input.send({
       id: crypto.randomUUID(),
@@ -745,6 +768,10 @@ export async function confirmEmail(
       pendingEmail: null,
       emailTokenHash: null,
       emailTokenExpiresAt: null,
+      // A password link sent to the old address goes with it. It can only be an emailed one: a
+      // desk code removes the address, so the two are never waiting together.
+      setupCodeHash: null,
+      setupCodeExpiresAt: null,
     })
     .where(
       and(
@@ -792,6 +819,9 @@ export async function removeEmail(
       pendingEmail: null,
       emailTokenHash: null,
       emailTokenExpiresAt: null,
+      // And any password link already sent there (see confirmEmail).
+      setupCodeHash: null,
+      setupCodeExpiresAt: null,
     })
     .where(eq(member.id, m.id));
   await audit(db, actor, "member.email_removed", "member", m.id);
@@ -825,13 +855,25 @@ export async function requestPasswordReset(
   const lib = await loadLibrary(db, m.libraryId);
   // Never typed, so it can be long.
   const code = codeOf(24);
-  await db
+  const linkEnds = new Date(now.getTime() + SIGN_IN.resetLinkMs);
+  // Written only if nothing changed since the row was read: the same address still confirmed, and
+  // no desk code issued in the meantime. Otherwise no message goes.
+  const [written] = await db
     .update(member)
     .set({
       setupCodeHash: sha256(normalCode(code)).toString("hex"),
-      setupCodeExpiresAt: new Date(now.getTime() + SIGN_IN.resetLinkMs),
+      setupCodeExpiresAt: linkEnds,
     })
-    .where(eq(member.id, m.id));
+    .where(
+      and(
+        eq(member.id, m.id),
+        eq(member.email, m.email),
+        isNotNull(member.emailVerifiedAt),
+        sql`(${member.setupCodeExpiresAt} is null or ${member.setupCodeExpiresAt} <= ${linkEnds.toISOString()}::timestamptz)`,
+      ),
+    )
+    .returning({ id: member.id });
+  if (!written) return;
   await db.insert(auditLog).values({
     libraryId: m.libraryId,
     actorMemberId: m.id,
@@ -891,6 +933,12 @@ export async function closeAccount(
       )
       .for("update");
     if (!m) throw new DomainError("not_found");
+    // Compared on the row itself: an id can be written more than one way.
+    if (!own && m.id === actor.memberId)
+      throw new DomainError(
+        "invalid_state",
+        "Close your own account from Privacy: it asks for your password.",
+      );
     if (!own && m.role !== "member" && actor.role !== "admin")
       throw new DomainError(
         "forbidden",

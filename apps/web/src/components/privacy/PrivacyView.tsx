@@ -173,20 +173,15 @@ export function PrivacyView({ data }: { data: PrivacyData }) {
   }
 
   const [contact, setContact] = useState(data.contact);
-  async function saveEmail(email: string | null, password = "") {
+  async function saveEmail(email: string | null, password: string) {
     if (busy) return false;
     setBusy("email");
     setAlerts((a) => ({ ...a, email: undefined }));
-    const r = await call(
-      "/api/v1/me/email",
-      email === null
-        ? { method: "DELETE" }
-        : {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ email, password }),
-          },
-    );
+    const r = await call("/api/v1/me/email", {
+      method: email === null ? "DELETE" : "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(email === null ? { password } : { email, password }),
+    });
     setBusy(null);
     if (!r.ok) {
       fail("email", r.error);
@@ -529,18 +524,21 @@ function EmailForm({
 }: {
   busy: boolean;
   has: boolean;
-  onSave: (email: string | null, password?: string) => Promise<boolean>;
+  onSave: (email: string | null, password: string) => Promise<boolean>;
 }) {
-  const [open, setOpen] = useState(false);
+  /** Changing the address, or removing it: both ask for the password. */
+  const [doing, setDoing] = useState<"nothing" | "change" | "remove">(
+    "nothing",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  if (!open)
+  if (doing === "nothing")
     return (
       <div className="vault-confirm">
         <button
           type="button"
           className="vault-btn"
-          onClick={() => setOpen(true)}
+          onClick={() => setDoing("change")}
         >
           {has ? "Change" : "Add"}
         </button>
@@ -549,42 +547,46 @@ function EmailForm({
             type="button"
             className="vault-btn"
             data-tone="quiet"
-            aria-disabled={busy}
-            onClick={() => void onSave(null)}
+            onClick={() => setDoing("remove")}
           >
             Remove
           </button>
         )}
       </div>
     );
+  const removing = doing === "remove";
   return (
     <form
       className="vault-password"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSave(email, password).then((ok) => {
+        void onSave(removing ? null : email, password).then((ok) => {
           if (!ok) return;
           setPassword("");
           setEmail("");
-          setOpen(false);
+          setDoing("nothing");
         });
       }}
     >
-      <label>
-        Email address <small>a link goes there to confirm it</small>
-        <input
-          // biome-ignore lint/a11y/noAutofocus: the member has just asked for this form
-          autoFocus
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-      </label>
+      {!removing && (
+        <label>
+          Email address <small>a link goes there to confirm it</small>
+          <input
+            // biome-ignore lint/a11y/noAutofocus: the member has just asked for this form
+            autoFocus
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </label>
+      )}
       <label>
         Your password <small>so only you can change where links go</small>
         <input
+          // biome-ignore lint/a11y/noAutofocus: the member has just asked for this form
+          autoFocus={removing}
           type="password"
           autoComplete="current-password"
           value={password}
@@ -594,13 +596,19 @@ function EmailForm({
       </label>
       <div className="vault-confirm">
         <button type="submit" className="vault-btn" aria-disabled={busy}>
-          {busy ? "Sending…" : "Send the link"}
+          {busy
+            ? removing
+              ? "Removing…"
+              : "Sending…"
+            : removing
+              ? "Remove the address"
+              : "Send the link"}
         </button>
         <button
           type="button"
           className="vault-btn"
           data-tone="quiet"
-          onClick={() => setOpen(false)}
+          onClick={() => setDoing("nothing")}
         >
           Cancel
         </button>

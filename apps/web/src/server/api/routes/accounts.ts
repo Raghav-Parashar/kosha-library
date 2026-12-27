@@ -238,20 +238,27 @@ export function registerAccounts(app: App) {
       method: "delete",
       path: "/me/email",
       tags: ["Session"],
-      summary: "Remove your email address: no more notices or password links",
+      summary:
+        "Remove your email address, with your password: no more notices or password links",
       security,
+      request: { body: body(z.object({ password: Password })) },
       responses: {
         200: json(Contact, "Removed"),
-        ...problemResponses(401, 409, 429),
+        ...problemResponses(401, 409, 422, 429),
       },
     }),
     async (c) => {
       const actor = requireActor(c);
       await guardWrite(c, actor);
-      return c.json(
-        await removeEmail(c.get("deps").db, actor, c.get("deps").sendNotice),
-        200,
+      const deps = c.get("deps");
+      await confirmPassword(
+        deps.db,
+        deps.passwords ?? scrypt,
+        actor,
+        c.req.valid("json").password,
+        deps.now(),
       );
+      return c.json(await removeEmail(deps.db, actor, deps.sendNotice), 200);
     },
   );
 

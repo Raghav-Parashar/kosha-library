@@ -305,9 +305,20 @@ describe("email, a forgotten password and closing", () => {
       headers: NORTH,
     });
     expect(mine.json).toEqual({ email: "one@example.test", pending: null });
+    // Removing it takes the password too.
+    expect(
+      (
+        await h.call("DELETE", "/me/email", {
+          cookie: m.cookie,
+          headers: NORTH,
+          body: { password: "not the password" },
+        })
+      ).status,
+    ).toBe(422);
     const gone = await h.call("DELETE", "/me/email", {
       cookie: m.cookie,
       headers: NORTH,
+      body: { password: GOOD },
     });
     expect(gone.json).toEqual({ email: null, pending: null });
   });
@@ -471,6 +482,24 @@ describe("email, a forgotten password and closing", () => {
       admin.cookie,
     );
     expect(own.status).toBe(409);
+    // The same id written in capitals is the same account.
+    expect(
+      (
+        await post(
+          `/desk/members/${self.json.member.id.toUpperCase()}/close`,
+          undefined,
+          admin.cookie,
+        )
+      ).status,
+    ).not.toBe(200);
+    expect(
+      (
+        await h.call("GET", "/session", {
+          cookie: admin.cookie,
+          headers: NORTH,
+        })
+      ).json.signedIn,
+    ).toBe(true);
     expect(own.json.detail).toMatch(/from Privacy/);
     const me = await post("/me/close", { password: GOOD }, admin.cookie);
     expect(me.status).toBe(409);

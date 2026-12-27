@@ -356,10 +356,30 @@ describe("a forgotten password", () => {
     await expect(
       confirmEmail(t.db, { libraryId, token: pendingToken, now }),
     ).rejects.toMatchObject({ code: "validation_failed" });
-    // Removing the address tells it.
+    // Removing the address tells it, and ends a password link already sent there.
+    sent = [];
+    await requestPasswordReset(t.db, {
+      libraryId,
+      cardNumber: card,
+      origin: ORIGIN,
+      send,
+      now,
+    });
+    const link = new URLSearchParams(
+      /sign-in\?setup#(\S+)/.exec(sent[0]?.text ?? "")?.[1],
+    );
     sent = [];
     await removeEmail(t.db, me, send);
     expect(sent.map((m) => m.to)).toEqual(["careful@example.org"]);
+    await expect(
+      redeemSetupCode(t.db, passwords, {
+        libraryId,
+        cardNumber: card,
+        code: link.get("code") as string,
+        password: "an intruder's password",
+        now,
+      }),
+    ).rejects.toMatchObject({ code: "sign_in_failed" });
   });
 
   it("says and sends nothing for an unknown card or one with no confirmed address", async () => {
