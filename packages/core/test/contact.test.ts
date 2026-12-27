@@ -178,6 +178,26 @@ describe("a member's email", () => {
       }),
     ).rejects.toThrow(/couldn’t be sent/);
     expect(await contactOf(t.db, me)).toEqual({ email: null, pending: null });
+    // The password proved a moment ago must still be the one that stands.
+    const proven = await confirmPassword(t.db, passwords, me, GOOD, now);
+    await changePassword(t.db, passwords, me, {
+      current: GOOD,
+      next: "changed in the same moment",
+      now,
+    });
+    await expect(
+      requestEmail(t.db, me, {
+        email: "late@example.org",
+        origin: ORIGIN,
+        send,
+        proven,
+        now,
+      }),
+    ).rejects.toThrow(/sign-in has changed/);
+    expect(await contactOf(t.db, me, now)).toEqual({
+      email: null,
+      pending: null,
+    });
     await expect(
       requestEmail(t.db, t.aisha, {
         email: "a@example.org",

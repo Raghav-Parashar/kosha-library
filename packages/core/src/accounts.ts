@@ -580,6 +580,12 @@ export async function changePassword(
   const next = await passwords.hash(input.next);
   const userId = m.userId;
   await inTransaction(db, async (tx) => {
+    // The member's row is the lock everything about their sign-in waits on (see requestEmail).
+    await tx
+      .select({ id: member.id })
+      .from(member)
+      .where(eq(member.id, m.id))
+      .for("update");
     await tx
       .update(account)
       .set({ password: next, updatedAt: now })
@@ -684,7 +690,14 @@ export async function contactOf(
 export async function requestEmail(
   db: Db,
   actor: Actor,
-  input: { email: string; origin: string; send: Sender; now?: Date },
+  input: {
+    email: string;
+    origin: string;
+    send: Sender;
+    /** What confirmPassword returned: the stored password the caller has just proved they know. */
+    proven?: string | undefined;
+    now?: Date;
+  },
 ): Promise<Contact> {
   const now = input.now ?? new Date();
   const m = await myRow(db, actor);
@@ -697,14 +710,17 @@ export async function requestEmail(
   const lib = await loadLibrary(db, actor.libraryId);
   const token = randomBytes(32).toString("base64url");
   // The token is written under the row's lock, and only while the password the caller has just
-  // given still stands: a setup code issued at the desk in the same moment wins.
+  // given still stands: a setup code from the desk, or a changed password, in the same moment wins.
   await inTransaction(db, async (tx) => {
     const [row] = await tx
       .select({ userId: member.userId })
       .from(member)
       .where(eq(member.id, m.id))
       .for("update");
-    if (!row?.userId || !(await passwordHashOf(tx, row.userId)))
+    const stands = row?.userId ? await passwordHashOf(tx, row.userId) : null;
+    // Not just any password: the very one that was checked. If it was changed in the same moment,
+    // whoever knew the old one gets nothing written.
+    if (!stands || (input.proven !== undefined && stands !== input.proven))
       throw new DomainError(
         "invalid_state",
         "Your sign-in has changed. Sign in again first.",
@@ -1006,14 +1022,17 @@ export async function closeAccount(
   return { closed: true };
 }
 
-/** For a member closing their own account: the password, asked once more. */
+/**
+ * The password, asked once more, before something that could hand the account to someone else.
+ * Returns the stored hash it matched, so the change that follows can insist it is still that one.
+ */
 export async function confirmPassword(
   db: Db,
   passwords: Passwords,
   actor: Actor,
   password: string,
   now = new Date(),
-): Promise<void> {
+): Promise<string> {
   const m = await myRow(db, actor);
   const hash = m.userId ? await passwordHashOf(db, m.userId) : null;
   if (m.lockedUntil && m.lockedUntil > now) throw locked(m.lockedUntil, now);
@@ -1021,4 +1040,5 @@ export async function confirmPassword(
     await countFailure(db, m.id, now);
     throw new DomainError("validation_failed", "Your password is wrong.");
   }
+  return hash;
 }

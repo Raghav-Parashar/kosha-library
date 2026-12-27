@@ -216,7 +216,7 @@ export function registerAccounts(app: App) {
       const deps = c.get("deps");
       const { email, password } = c.req.valid("json");
       // A confirmed address can receive a password link: a session alone must not change it.
-      await confirmPassword(
+      const proven = await confirmPassword(
         deps.db,
         deps.passwords ?? scrypt,
         actor,
@@ -225,6 +225,7 @@ export function registerAccounts(app: App) {
       );
       const r = await requestEmail(deps.db, actor, {
         email,
+        proven,
         origin: ownOrigin(c),
         send,
         now: deps.now(),
