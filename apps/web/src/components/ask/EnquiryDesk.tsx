@@ -127,10 +127,13 @@ function AnswerText({ segments }: { segments: Segment[] }) {
 export function EnquiryDesk({
   initialQuery,
   signedIn,
+  demoSignIn,
   initialPocket,
 }: {
   initialQuery: string;
   signedIn: boolean;
+  /** Only the demo library has readers to enter as. */
+  demoSignIn: boolean;
   initialPocket: number;
 }) {
   const phone = usePhone();
@@ -573,6 +576,11 @@ export function EnquiryDesk({
           <p className="m-0 font-voice text-[22px] text-ink-2 italic leading-[1.4]">
             Type to search the drawer. Press Enter, or pick a question, and the
             librarian answers here.
+          </p>
+        ) : needsSignIn && !demoSignIn ? (
+          <p className="m-0 text-[16px] text-ink">
+            The librarian answers this library’s members only. Anyone can search
+            the drawer.
           </p>
         ) : needsSignIn ? (
           <p className="m-0 text-[16px] text-ink">

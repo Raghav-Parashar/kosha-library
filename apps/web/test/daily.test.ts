@@ -25,8 +25,13 @@ describe("GET /internal/daily", () => {
       const ok = await as("Bearer cron-test-secret");
       expect(ok.status).toBe(200);
       expect(ok.json).toMatchObject({
-        overdueQueued: expect.any(Number),
-        notices: { failed: 0 },
+        libraries: [
+          {
+            library: "central",
+            overdueQueued: expect.any(Number),
+            notices: { failed: 0 },
+          },
+        ],
       });
     } finally {
       await h.close();

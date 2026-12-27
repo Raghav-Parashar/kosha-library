@@ -5,6 +5,7 @@ import type { DiscoveryDb } from "@kosha/db";
 import type { TraceSink } from "../ai-traces";
 import type { Auth } from "../auth";
 import type { ErrorReporter } from "../error-reports";
+import type { LibraryHosts } from "../library-hosts";
 import type { RateLimiter } from "./rate-limit";
 
 export interface ApiDeps {
@@ -28,6 +29,8 @@ export interface ApiDeps {
   /** Unexpected errors (see server/error-reports.ts). Absent: the log only. */
   reportError?: ErrorReporter | undefined;
   librarySlug: string;
+  /** Other libraries by address (see server/library-hosts.ts). */
+  libraryHosts?: LibraryHosts | undefined;
   trustedOrigins: string[];
   cronSecret: string | undefined;
   /** Work ids close in meaning to a query. Absent: search goes by words alone. */

@@ -31,4 +31,4 @@ To fill the discovery database with Open Library facts, run `pnpm pipeline:impor
 
 `pnpm test` runs the unit and API tests. `pnpm e2e` runs the 60-second demo, a keyboard-only pass and accessibility checks on every room in headless Chrome ([how](docs/backend.md#end-to-end-checks)).
 
-[docs/deploy.md](docs/deploy.md) covers Vercel with Neon, the Docker image and what each free tier allows.
+[docs/deploy.md](docs/deploy.md) covers Vercel with Neon, a check to run after deploying, the Docker image and what each free tier allows.

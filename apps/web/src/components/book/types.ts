@@ -56,6 +56,8 @@ export interface BookData {
   waitForNewHold: BookWait | null;
   discovery: { subjects: string[]; description: string | null } | null;
   signedIn: boolean;
+  /** The library has demo readers to enter as. */
+  demoSignIn: boolean;
   you: BookYou | null; // null when signed out
   staff: { ageBand: AgeBand | null } | null; // null unless library staff are asking
   timezone: string;

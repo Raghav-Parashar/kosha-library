@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:seed": "tsx scripts/seed.ts",
+    "library:add": "tsx scripts/add-library.ts",
     "db:reset": "tsx scripts/seed.ts --reset"
   },
   "devDependencies": {

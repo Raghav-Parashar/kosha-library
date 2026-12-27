@@ -66,11 +66,12 @@ It resets the demo library in that database, so point it only at a throwaway dat
 | `DATABASE_URL_CIRCULATION` | none | Required. Without it the API answers `/health` and returns a 503 problem for everything else. |
 | `DATABASE_URL_DISCOVERY` | none | Optional. It adds discovery fields to `works/:id`. |
 | `BETTER_AUTH_SECRET` | dev-only fallback | Required in production (`openssl rand -base64 32`). |
-| `BETTER_AUTH_URL` | `http://localhost:3000` | The origin cookies and Origin checks use. |
+| `BETTER_AUTH_URL` | the Vercel address, else `http://localhost:3000` | The origin cookies and Origin checks use. |
 | `KOSHA_TRUSTED_ORIGINS` | none | Extra trusted origins, comma-separated. |
 | `KOSHA_DEMO_MODE` | `true` outside production | Turns on persona sign-in. In production you must set it to `true` explicitly. |
 | `KOSHA_DEMO_WRITES_PER_DAY` | `20` | Write cap per persona session per day. |
-| `KOSHA_LIBRARY_SLUG` | `central` | The library the API serves. |
+| `KOSHA_LIBRARY_SLUG` | `central` | The library served at every address not listed below. |
+| `KOSHA_LIBRARY_HOSTS` | none | More libraries by address, `host=library`, comma-separated. Read at build time too. |
 | `CRON_SECRET` | none | Enables `GET /api/v1/internal/daily` and `/internal/demo-reset` with `Authorization: Bearer …` (Vercel Cron). |
 | `RESEND_API_KEY`, `KOSHA_EMAIL_FROM` | none | Both turn on email notices. Without them notices wait in the outbox. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | none | Both move rate limits and the librarian's recent answers to shared Redis. |
@@ -252,7 +253,7 @@ curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)
 
 ## The daily job
 
-`apps/web/vercel.json` schedules two Vercel Cron calls, just after midnight IST: the demo reset, then `GET /api/v1/internal/daily`. The second one:
+`apps/web/vercel.json` schedules two Vercel Cron calls, after midnight IST: the demo reset, then `GET /api/v1/internal/daily`. The second one, for every library in turn (one failing doesn't stop the others, and the run then answers 500):
 
 1. expires ready holds past their date and passes each copy on;
 2. queues one overdue notice per loan and due date;
@@ -320,6 +321,12 @@ Staff only, on the catalogue drafts page. MARC 21 in ISO 2709 files (`.mrc`), UT
 A failed step leaves a screenshot in `test-results/e2e`.
 
 `node tools/e2e/speed.mjs <address>` measures loading on a throttled phone and a laptop: paint, layout shift, blocking time and script weight. On 25 December 2026 the largest paint was about 1.1 s on the phone and 0.35 s on the laptop, for the cover and Home. It is not a Lighthouse score.
+
+## Several libraries
+
+Every table names its library, and the address a request came to picks which one (`apps/web/src/server/library.ts`). That choice gives no rights: a session counts only in a library its user is a member of, so Ravi's cookie means nothing at another library's address. Recent answers and borrowed-together scores never cross over. The cover belongs to the demo, so another library's front door is its shelves (`/walk`).
+
+`pnpm library:add` makes one. **What is missing is real sign-in:** only the demo personas can enter, so a second library has public rooms but no working desk.
 
 ## Security headers
 

@@ -1,6 +1,6 @@
 # Build plan
 
-What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) asks for, and where it stands on 25 December 2026.
+What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) asks for, and where it stands on 27 December 2026.
 
 ## Built
 
@@ -10,6 +10,8 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 - Repeated questions to the librarian answered without a model call, kept apart by library and age band.
 - Error reports to Sentry and librarian traces to Langfuse, off until their keys are set.
 - Borrowed-together suggestions, from pairs at least three readers share. The demo has none.
+- Several libraries on one deployment, each at its own address.
+- `pnpm deploy:check`, which tests a deployed site from outside.
 - ISBN drafts from Open Library, then the Library of Congress. Filing a draft puts its subjects under their Library of Congress headings.
 - Security headers, error and offline pages, install on a phone.
 - Child-safe shelves: a child's or teen's account sees only books staff have marked for them, in search and in every other room.
@@ -29,7 +31,8 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 
 ## Still to build
 
-1. **More than one library.** The spec puts this later.
+1. **Real sign-in.** The spec has only the two demo personas, so nobody else can enter, and a second library has no working desk. It needs a decision first: links by email, passwords, or a college's own sign-in.
+2. **Editing a draft's subjects** before filing.
 
 ## Limits of the age filter
 

@@ -51,6 +51,9 @@ export function BookActions({
   // One key per attempt: a retry after a dropped connection can't place a second hold.
   const key = useRef<string | null>(null);
 
+  // Only the demo library has readers to enter as.
+  if (!data.signedIn && !data.demoSignIn)
+    return <p className="book-note">Ask at the desk to place a hold.</p>;
   if (!data.signedIn)
     return (
       <p className="book-note">

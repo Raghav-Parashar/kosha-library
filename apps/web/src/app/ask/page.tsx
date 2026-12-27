@@ -4,6 +4,7 @@ import { type CSSProperties, Suspense } from "react";
 import { EnquiryDesk } from "@/components/ask/EnquiryDesk";
 import { HEADER_H, MemberHeader } from "@/components/rooms/MemberHeader";
 import { Room } from "@/components/rooms/Room";
+import { visitedLibraryCard } from "@/server/library";
 import { currentMember } from "@/server/session";
 
 export const metadata: Metadata = { title: "Ask Kosha" };
@@ -68,6 +69,7 @@ async function AskContent({ searchParams }: { searchParams: SearchParams }) {
     <EnquiryDesk
       initialQuery={initialQuery}
       signedIn={signedIn}
+      demoSignIn={signedIn || ((await visitedLibraryCard())?.isDemo ?? true)}
       initialPocket={initialPocket}
     />
   );

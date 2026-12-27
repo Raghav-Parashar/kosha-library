@@ -160,6 +160,7 @@ export async function loadBook(
       : null,
     discovery: disc,
     signedIn: actor !== null,
+    demoSignIn: lib.isDemo,
     you,
     staff,
     timezone: lib.timezone,

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { KoshaLockup } from "@/components/brand/KoshaMark";
 import { CommandPalette } from "@/components/chrome/CommandPalette";
+import { LibraryName } from "./LibraryName";
 import { HEADER_H } from "./MemberHeader";
 import { ScrollCurrentIntoView } from "./ScrollCurrentIntoView";
 import { SignOutButton } from "./SignOutButton";
@@ -34,7 +35,7 @@ export function StaffHeader({
         <Link href="/" className="shrink-0 text-ink no-underline">
           <KoshaLockup
             markSize={34}
-            sub="Central Library"
+            sub={<LibraryName />}
             subClassName="max-sm:hidden"
             wordClassName="max-sm:sr-only"
           />

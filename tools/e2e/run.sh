@@ -25,8 +25,10 @@ export BETTER_AUTH_URL="http://localhost:$port" KOSHA_DEMO_MODE=true
 BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
 export BETTER_AUTH_SECRET
 # Empty values win over apps/web/.env.local.
-export ANTHROPIC_API_KEY="" GROQ_API_KEY="" GOOGLE_GENERATIVE_AI_API_KEY="" CLOUDFLARE_API_TOKEN="" \
-  RESEND_API_KEY="" UPSTASH_REDIS_REST_URL=""
+for name in ANTHROPIC_API_KEY GROQ_API_KEY GOOGLE_GENERATIVE_AI_API_KEY CLOUDFLARE_API_TOKEN \
+  RESEND_API_KEY UPSTASH_REDIS_REST_URL SENTRY_DSN LANGFUSE_SECRET_KEY KOSHA_LIBRARY_HOSTS; do
+  export "$name="
+done
 
 pnpm db:migrate
 pnpm --filter @kosha/core db:seed --anchor="$(TZ=Asia/Kolkata date +%F)"
@@ -36,4 +38,5 @@ for _ in $(seq 60); do
   curl -sf -o /dev/null "http://localhost:$port/api/v1/health" && break
   sleep 0.5
 done
+node tools/deploy/check.mjs "http://localhost:$port"
 node tools/e2e/run.mjs "http://localhost:$port"

@@ -4,8 +4,7 @@ import { type CSSProperties, Suspense } from "react";
 import { HEADER_H, MemberHeader } from "@/components/rooms/MemberHeader";
 import { Room } from "@/components/rooms/Room";
 import { WalkView } from "@/components/walk/WalkView";
-import { libraryIdFor } from "@/server/actor";
-import { getServices } from "@/server/services";
+import { visitedLibrary } from "@/server/library";
 import { currentMember } from "@/server/session";
 import { loadStacks } from "@/server/stacks";
 
@@ -43,26 +42,19 @@ export default function WalkPage({
 
 async function WalkContent({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
-  const r = getServices();
-  const libraryId = r.ok
-    ? await libraryIdFor(r.services.db, r.services.config.librarySlug)
-    : null;
-  if (!r.ok || !libraryId)
+  const at = await visitedLibrary();
+  if (!at.ok)
     return (
       <div className="walk-list">
         <h1 className="walk-title">Walk the shelves</h1>
-        <p>
-          {r.ok
-            ? "The library has not been set up. Run pnpm db:seed."
-            : r.reason}
-        </p>
+        <p>{at.reason}</p>
       </div>
     );
   const me = await currentMember();
   const age = readerBand(me.status === "signed-in" ? me.actor : null);
   return (
     <WalkView
-      books={await loadStacks(r.services.db, libraryId, age)}
+      books={await loadStacks(at.services.db, at.libraryId, age)}
       initialQuery={typeof sp.q === "string" ? sp.q.trim().slice(0, 200) : ""}
     />
   );

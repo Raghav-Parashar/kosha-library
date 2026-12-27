@@ -29,6 +29,7 @@ import {
   type LocalDate,
   startOfLocalDay,
 } from "../dates";
+import { STARTER_POLICIES } from "../libraries";
 import { computeFine, type Policy } from "../rules";
 import {
   authorMark,
@@ -64,45 +65,6 @@ export const PERSONAS = {
   },
 } as const;
 export type PersonaKey = keyof typeof PERSONAS;
-
-const POLICIES: Omit<Policy, never>[] = [
-  {
-    memberType: "student",
-    loanDays: 14,
-    maxLoans: 4,
-    maxRenewals: 2,
-    maxHolds: 5,
-    finePerDayPaise: 200,
-    graceDays: 1,
-    fineCapPaise: 10_000,
-    maxOpenFinesPaise: 5_000,
-    holdShelfDays: 3,
-  },
-  {
-    memberType: "faculty",
-    loanDays: 30,
-    maxLoans: 10,
-    maxRenewals: 3,
-    maxHolds: 10,
-    finePerDayPaise: 100,
-    graceDays: 2,
-    fineCapPaise: 5_000,
-    maxOpenFinesPaise: 10_000,
-    holdShelfDays: 5,
-  },
-  {
-    memberType: "staff",
-    loanDays: 21,
-    maxLoans: 6,
-    maxRenewals: 2,
-    maxHolds: 5,
-    finePerDayPaise: 100,
-    graceDays: 1,
-    fineCapPaise: 5_000,
-    maxOpenFinesPaise: 5_000,
-    holdShelfDays: 3,
-  },
-];
 
 /** Closed days relative to the default anchor: Christmas, the winter break, New Year, Republic Day. */
 /** Holidays that fall on the same date every year. */
@@ -246,7 +208,7 @@ export async function seedDemo(
     closed: new Set(closedDays.map(([d]) => d)),
   };
   const policyOf = (t: Policy["memberType"]) =>
-    POLICIES.find((p) => p.memberType === t) as Policy;
+    STARTER_POLICIES.find((p) => p.memberType === t) as Policy;
 
   // Members. They joined before the demo's story starts: students in the year on their card.
   const joinedAt = (type: Policy["memberType"], i: number) =>
@@ -652,7 +614,7 @@ export async function seedDemo(
       isDemo: true,
     });
     await tx.insert(policy).values(
-      POLICIES.map((p) => ({
+      STARTER_POLICIES.map((p) => ({
         ...p,
         id: stableId("policy", p.memberType),
         libraryId,

@@ -4,9 +4,8 @@ import { type CSSProperties, Suspense } from "react";
 import { CollectionsView } from "@/components/collections/CollectionsView";
 import { HEADER_H, MemberHeader } from "@/components/rooms/MemberHeader";
 import { Room } from "@/components/rooms/Room";
-import { libraryIdFor } from "@/server/actor";
 import { loadCollections } from "@/server/collections";
-import { getServices } from "@/server/services";
+import { visitedLibrary } from "@/server/library";
 import { currentMember } from "@/server/session";
 
 export const metadata: Metadata = { title: "Collections" };
@@ -30,34 +29,21 @@ export default function CollectionsPage() {
 }
 
 async function CollectionsContent() {
-  // First, because it waits for a real request: read any later, the page is prerendered without the
-  // library's settings and everyone is served that one frozen copy.
+  // Both wait for a real request: read any earlier, the page is prerendered without the library's
+  // settings and everyone is served that one frozen copy.
+  const at = await visitedLibrary();
+  if (!at.ok)
+    return (
+      <div className="display">
+        <h1 className="display-title">Collections</h1>
+        <p className="display-blurb">{at.reason}</p>
+      </div>
+    );
   const me = await currentMember();
-  const r = getServices();
-  if (!r.ok)
-    return (
-      <div className="display">
-        <h1 className="display-title">Collections</h1>
-        <p className="display-blurb">{r.reason}</p>
-      </div>
-    );
-  const libraryId = await libraryIdFor(
-    r.services.db,
-    r.services.config.librarySlug,
-  );
-  if (!libraryId)
-    return (
-      <div className="display">
-        <h1 className="display-title">Collections</h1>
-        <p className="display-blurb">
-          The library has not been set up. Run pnpm db:seed.
-        </p>
-      </div>
-    );
   const data = await loadCollections(
-    r.services.db,
-    r.services.discovery,
-    libraryId,
+    at.services.db,
+    at.services.discovery,
+    at.libraryId,
     readerBand(me.status === "signed-in" ? me.actor : null),
   );
   return <CollectionsView data={data} />;

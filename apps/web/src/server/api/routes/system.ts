@@ -4,6 +4,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import {
   borrowedTogether,
   deliverNotifications,
+  listLibraries,
   localDate,
   runDaily,
   saveBorrowedTogether,
@@ -248,20 +249,39 @@ export function registerSystem(app: App) {
 
   // Vercel Cron sends GET with `Authorization: Bearer $CRON_SECRET`. These are not in the docs.
 
-  // The daily job: expired holds, overdue notices, privacy unlinking, then the outbox.
+  // The daily job, for every library: expired holds, overdue notices, privacy unlinking, then the outbox.
   app.get("/internal/daily", async (c) => {
     requireCron(c);
     const deps = c.get("deps");
-    const at = { libraryId: c.get("libraryId"), now: deps.now() };
-    const done = await runDaily(deps.db, at);
-    const notices = deps.sendNotice
-      ? await deliverNotifications(deps.db, { ...at, send: deps.sendNotice })
-      : null;
-    return c.json({
-      ...done,
-      notices,
-      borrowedTogether: await refreshTogether(deps, at.libraryId),
-    });
+    const now = deps.now();
+    const libraries: Record<string, unknown>[] = [];
+    let failed = false;
+    for (const { id, slug } of await listLibraries(deps.db)) {
+      const at = { libraryId: id, now };
+      try {
+        const done = await runDaily(deps.db, at);
+        const notices = deps.sendNotice
+          ? await deliverNotifications(deps.db, {
+              ...at,
+              send: deps.sendNotice,
+            })
+          : null;
+        libraries.push({
+          library: slug,
+          ...done,
+          notices,
+          borrowedTogether: await refreshTogether(deps, id),
+        });
+      } catch (err) {
+        // One library's trouble must not cost the others their night's work.
+        failed = true;
+        console.error("[daily]", slug, err);
+        await deps.reportError?.(err, { kind: "daily" });
+        libraries.push({ library: slug, failed: true });
+      }
+    }
+    // 500, so the scheduler shows the run as failed.
+    return c.json({ libraries }, failed ? 500 : 200);
   });
 
   app.get("/internal/demo-reset", async (c) => {

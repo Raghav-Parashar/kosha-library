@@ -13,6 +13,7 @@ export * from "./errors";
 export * from "./fines";
 export * from "./history";
 export * from "./holds";
+export * from "./libraries";
 export * from "./loans";
 export {
   exportMarc,

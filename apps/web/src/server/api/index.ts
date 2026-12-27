@@ -79,6 +79,7 @@ export function getApiHandler(): Handler {
           })
         : undefined,
       librarySlug: config.librarySlug,
+      libraryHosts: config.libraryHosts,
       trustedOrigins: config.trustedOrigins,
       cronSecret: config.cronSecret,
       sendNotice: config.email ? resendSender(config.email) : undefined,

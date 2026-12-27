@@ -1,6 +1,12 @@
 "use client";
 
-import { type CSSProperties, useEffect, useId, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { MOTION } from "@/design/motion";
 
 // The mark: a K made of a shelf and an open book (DESIGN.md §3).
@@ -160,7 +166,7 @@ export function KoshaLockup({
   variant?: MarkVariant;
   build?: KoshaMarkProps["build"];
   markSize?: number | string;
-  sub?: string;
+  sub?: ReactNode;
   /** Extra classes for the sub-line, e.g. "max-sm:hidden" to drop it on phones. */
   subClassName?: string;
   /** Extra classes for the word "Kosha", e.g. "max-sm:sr-only" where only the mark fits. */

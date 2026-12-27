@@ -5,6 +5,7 @@ import { demoQuota, idempotencyRecord } from "@kosha/db";
 import { and, eq, sql } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { clearLibraryCache, libraryIdFor, sessionMember } from "../actor";
+import { slugForHost } from "../library-hosts";
 import type { AppEnv } from "./context";
 import { type Problem, ProblemError, problemFrom } from "./problem";
 import { RULES } from "./rate-limit";
@@ -14,7 +15,12 @@ type C = Context<AppEnv>;
 /** Resolves the library and, if there is a session cookie, the acting member. */
 export const resolveActor: MiddlewareHandler<AppEnv> = async (c, next) => {
   const deps = c.get("deps");
-  const libraryId = await libraryIdFor(deps.db, deps.librarySlug);
+  // The address picks the library and nothing else: the session below must belong to a member of it.
+  const host = c.req.header("host") ?? new URL(c.req.url).host;
+  const libraryId = await libraryIdFor(
+    deps.db,
+    slugForHost(deps.libraryHosts ?? {}, host) ?? deps.librarySlug,
+  );
   if (!libraryId) {
     throw new ProblemError(
       503,

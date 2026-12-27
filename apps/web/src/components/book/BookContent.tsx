@@ -1,9 +1,8 @@
 import { readerBand } from "@kosha/core";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { libraryIdFor } from "@/server/actor";
 import { loadBook } from "@/server/book";
-import { getServices } from "@/server/services";
+import { visitedLibrary } from "@/server/library";
 import { currentMember } from "@/server/session";
 import { BookSpread } from "./BookSpread";
 
@@ -30,18 +29,10 @@ export async function BookContent({
   const me = await currentMember();
   if (me.status === "unavailable")
     return <Closed reason={me.reason} variant={variant} titleId={titleId} />;
-  const at =
-    me.status === "signed-in"
-      ? { services: me.services, libraryId: me.libraryId }
-      : await visitorsLibrary();
-  if (!at)
-    return (
-      <Closed
-        reason="The library has not been set up. Run pnpm db:seed."
-        variant={variant}
-        titleId={titleId}
-      />
-    );
+  // A signed-out visitor reads the same library.
+  const at = await visitedLibrary();
+  if (!at.ok)
+    return <Closed reason={at.reason} variant={variant} titleId={titleId} />;
 
   const data = await loadBook(
     at.services.db,
@@ -57,17 +48,6 @@ export async function BookContent({
     return <NotOnYourShelves variant={variant} titleId={titleId} />;
   if (!data) return missing();
   return <BookSpread variant={variant} data={data} titleId={titleId} />;
-}
-
-/** A signed-out visitor reads the same library; currentMember has already checked it is there. */
-async function visitorsLibrary() {
-  const r = getServices();
-  if (!r.ok) return null;
-  const libraryId = await libraryIdFor(
-    r.services.db,
-    r.services.config.librarySlug,
-  );
-  return libraryId ? { services: r.services, libraryId } : null;
 }
 
 /** The id as the catalogue knows it; a malformed escape is no book at all. */
