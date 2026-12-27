@@ -4774,3 +4774,12 @@ html.no-grain body::before {
   min-height: 40px;
   font-weight: 400;
 }
+
+/* On a phone an envelope's line runs the full width, so the stamp lands beside the buttons. */
+@media (max-width: 640px) {
+  .envelope-stamp {
+    top: auto;
+    right: 18px;
+    bottom: 22px;
+  }
+}

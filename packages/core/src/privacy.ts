@@ -99,6 +99,8 @@ export interface MyDataExport {
     memberType: string;
     historyOptIn: boolean;
     joined: string;
+    /** Your confirmed address, if you gave one. */
+    email: string | null;
   };
   loans: {
     title: string;
@@ -201,6 +203,7 @@ export async function exportMyData(
       memberType: m.memberType,
       historyOptIn: m.historyOptIn,
       joined: day(m.createdAt),
+      email: m.emailVerifiedAt ? m.email : null,
     },
     loans: loans.map((l) => ({
       title: l.title,

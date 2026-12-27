@@ -2,9 +2,17 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   changePassword,
+  closeAccount,
+  confirmEmail,
+  confirmPassword,
+  contactOf,
   issueSetupCode,
+  normalCard,
   redeemSetupCode,
   registerMember,
+  removeEmail,
+  requestEmail,
+  requestPasswordReset,
   type SignedIn,
   signInWithCard,
 } from "@kosha/core";
@@ -68,7 +76,230 @@ async function enter(c: Context<AppEnv>, who: SignedIn) {
   return c.json((await sessionInfo(c)) as never, 200);
 }
 
+const Contact = z
+  .object({ email: z.string().nullable(), pending: z.string().nullable() })
+  .openapi("Contact");
+
+/** Links in a message lead back to the address the request came to, if it is one of ours. */
+function ownOrigin(c: Context<AppEnv>): string {
+  const origins = c.get("deps").trustedOrigins;
+  const host = c.req.header("host");
+  return (
+    origins.find((o) => new URL(o).host === host) ?? (origins[0] as string)
+  );
+}
+
+function mailer(c: Context<AppEnv>) {
+  const send = c.get("deps").sendNotice;
+  if (!send)
+    throw new ProblemError(
+      409,
+      "email_off",
+      "This library doesn’t send email",
+      "Ask at the desk instead.",
+    );
+  return send;
+}
+
+/** The same wait whether or not a message went, so the clock gives nothing away. */
+const atLeast = async <T>(ms: number, work: Promise<T>): Promise<T> =>
+  (await Promise.all([work, new Promise((r) => setTimeout(r, ms))]))[0];
+
 export function registerAccounts(app: App) {
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/session/reset",
+      tags: ["Session"],
+      summary:
+        "Forgotten password: sends a link to the card's confirmed email address, if it has one. The answer is the same either way.",
+      request: { body: body(z.object({ cardNumber: Card })) },
+      responses: {
+        202: json(z.object({ asked: z.literal(true) }), "Asked"),
+        ...problemResponses(409, 422, 429),
+      },
+    }),
+    async (c) => {
+      const send = mailer(c);
+      const { cardNumber } = c.req.valid("json");
+      await rateLimit(c, "signIn", clientIp(c));
+      await rateLimit(
+        c,
+        "mail",
+        `${c.get("libraryId")}:${normalCard(cardNumber)}`,
+      );
+      const deps = c.get("deps");
+      await atLeast(
+        deps.resetFloorMs ?? 700,
+        requestPasswordReset(deps.db, {
+          libraryId: c.get("libraryId"),
+          cardNumber,
+          origin: ownOrigin(c),
+          send,
+          now: deps.now(),
+        }),
+      );
+      return c.json({ asked: true as const }, 202);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/session/email/confirm",
+      tags: ["Session"],
+      summary: "Confirm an email address with the token from its link",
+      request: {
+        body: body(z.object({ token: z.string().min(20).max(100) })),
+      },
+      responses: {
+        200: json(z.object({ confirmed: z.literal(true) }), "Confirmed"),
+        ...problemResponses(422, 429),
+      },
+    }),
+    async (c) => {
+      await rateLimit(c, "signIn", clientIp(c));
+      await confirmEmail(c.get("deps").db, {
+        libraryId: c.get("libraryId"),
+        token: c.req.valid("json").token,
+        now: c.get("deps").now(),
+      });
+      return c.json({ confirmed: true as const }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/me/email",
+      tags: ["Session"],
+      summary: "Your confirmed email address, and one waiting to be confirmed",
+      security,
+      responses: { 200: json(Contact, "Contact"), ...problemResponses(401) },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      await rateLimit(c, "read", actor.userId);
+      return c.json(
+        await contactOf(c.get("deps").db, actor, c.get("deps").now()),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/me/email",
+      tags: ["Session"],
+      summary:
+        "Give an email address. A link goes to it; it counts once the link is opened.",
+      security,
+      request: { body: body(z.object({ email: z.string().max(254) })) },
+      responses: {
+        202: json(Contact, "A link is on its way"),
+        ...problemResponses(401, 409, 422, 429),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      const send = mailer(c);
+      await guardWrite(c, actor);
+      await rateLimit(c, "mail", actor.memberId);
+      const r = await requestEmail(c.get("deps").db, actor, {
+        email: c.req.valid("json").email,
+        origin: ownOrigin(c),
+        send,
+        now: c.get("deps").now(),
+      });
+      return c.json(r, 202);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/me/email",
+      tags: ["Session"],
+      summary: "Remove your email address: no more notices or password links",
+      security,
+      responses: {
+        200: json(Contact, "Removed"),
+        ...problemResponses(401, 409, 429),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      await guardWrite(c, actor);
+      return c.json(await removeEmail(c.get("deps").db, actor), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/me/close",
+      tags: ["Session"],
+      summary:
+        "Close your own account, for good. Needs your password, no books out and no open fines.",
+      security,
+      request: { body: body(z.object({ password: Password })) },
+      responses: {
+        200: json(z.object({ closed: z.literal(true) }), "Closed"),
+        ...problemResponses(401, 409, 422, 429),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      await guardWrite(c, actor);
+      const deps = c.get("deps");
+      await confirmPassword(
+        deps.db,
+        deps.passwords ?? scrypt,
+        actor,
+        c.req.valid("json").password,
+        deps.now(),
+      );
+      const r = await closeAccount(deps.db, actor, { now: deps.now() });
+      // The session went with the account; take its cookie away too.
+      try {
+        const res = await deps.auth.api.signOut({
+          headers: c.req.raw.headers,
+          asResponse: true,
+        });
+        forwardCookies(c, res);
+      } catch {
+        // Nothing left to sign out of: the cookie now names no session.
+      }
+      return c.json(r, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/desk/members/{id}/close",
+      tags: ["Desk"],
+      summary:
+        "Staff: close a member's account, for good. Refused while books are out or fines are open.",
+      security,
+      request: { params: z.object({ id: Uuid }) },
+      responses: {
+        200: json(z.object({ closed: z.literal(true) }), "Closed"),
+        ...problemResponses(401, 403, 404, 409, 429),
+      },
+    }),
+    async (c) => {
+      const actor = requireActor(c);
+      await guardWrite(c, actor);
+      const r = await closeAccount(c.get("deps").db, actor, {
+        memberId: c.req.valid("param").id,
+        now: c.get("deps").now(),
+      });
+      return c.json(r, 200);
+    },
+  );
+
   app.openapi(
     createRoute({
       method: "post",

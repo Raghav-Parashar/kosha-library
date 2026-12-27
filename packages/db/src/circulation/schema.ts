@@ -100,6 +100,13 @@ export const member = pgTable(
     /** Wrong passwords or codes in a row; at the limit the card is locked for a while. */
     failedSignIns: integer("failed_sign_ins").notNull().default(0),
     lockedUntil: instant("locked_until"),
+    /** Where notices and password links go, once the member has confirmed it. Theirs to set. */
+    email: text("email"),
+    emailVerifiedAt: instant("email_verified_at"),
+    /** An address waiting to be confirmed, and the SHA-256 of the link's token. */
+    pendingEmail: text("pending_email"),
+    emailTokenHash: text("email_token_hash"),
+    emailTokenExpiresAt: instant("email_token_expires_at"),
     createdAt: createdAt(),
   },
   (t) => [

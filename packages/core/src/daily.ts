@@ -155,8 +155,10 @@ export async function deliverNotifications(
     .select({
       n: notification,
       persona: member.demoPersona,
-      email: user.email,
-      verified: user.emailVerified,
+      memberEmail: member.email,
+      memberVerifiedAt: member.emailVerifiedAt,
+      userEmail: user.email,
+      userVerified: user.emailVerified,
     })
     .from(notification)
     .innerJoin(member, eq(member.id, notification.memberId))
@@ -172,7 +174,11 @@ export async function deliverNotifications(
     .limit(input.limit ?? 50);
 
   const out = { sent: 0, skipped: 0, failed: 0 };
-  for (const { n, persona, email, verified } of waiting) {
+  for (const { n, persona, userEmail, userVerified, ...own } of waiting) {
+    // The address the member confirmed themself; else one Better Auth verified (none, so far).
+    const mine = own.memberVerifiedAt ? own.memberEmail : null;
+    const email = mine ?? userEmail;
+    const verified = mine ? true : userVerified;
     const draft: Draft = persona
       ? { skip: "demo" }
       : !email || !verified

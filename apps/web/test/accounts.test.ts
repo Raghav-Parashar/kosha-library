@@ -9,6 +9,7 @@ const GOOD = "four quiet reading rooms";
 type H = Awaited<ReturnType<typeof apiHarness>>;
 let h: H;
 let admin: { cardNumber: string; cookie: string };
+const sent: { to: string; subject: string; text: string }[] = [];
 
 const cookieOf = (res: Response) =>
   res.headers
@@ -25,7 +26,10 @@ const post = (path: string, body?: unknown, cookie?: string, at = NORTH) =>
 beforeAll(async () => {
   h = await apiHarness({
     libraryHosts: { "north.example.test": "north" },
-    trustedOrigins: ["http://localhost:3000"],
+    trustedOrigins: ["http://localhost:3000", "http://north.example.test"],
+    sendNotice: async (m) => {
+      sent.push(m);
+    },
   });
   const north = await createLibrary(h.db, { slug: "north", name: "North" });
   const first = await createFirstAdmin(h.db, {
@@ -220,6 +224,186 @@ describe("a new library's first day", () => {
     });
     expect(locked.status).toBe(429);
     expect(locked.json.detail).toMatch(/15 minutes/);
+  });
+});
+
+describe("email, a forgotten password and closing", () => {
+  async function member(name: string) {
+    const made = await post(
+      "/desk/members",
+      { displayName: name, memberType: "student" },
+      admin.cookie,
+    );
+    const set = await post("/session/setup", {
+      cardNumber: made.json.member.cardNumber,
+      code: made.json.setupCode,
+      password: GOOD,
+    });
+    return {
+      id: made.json.member.id as string,
+      card: made.json.member.cardNumber as string,
+      cookie: cookieOf(set.res),
+    };
+  }
+  const ledgerOf = async (id: string) =>
+    (
+      await h.call("GET", `/desk/members/${id}/ledger`, {
+        cookie: admin.cookie,
+        headers: NORTH,
+      })
+    ).json;
+
+  it("confirms an address by its link, which leads back to this library", async () => {
+    const m = await member("Email One");
+    const put = await h.call("PUT", "/me/email", {
+      cookie: m.cookie,
+      headers: NORTH,
+      body: { email: "one@example.test" },
+    });
+    expect(put.status).toBe(202);
+    expect(put.json).toEqual({ email: null, pending: "one@example.test" });
+    const mail = sent.at(-1);
+    expect(mail?.to).toBe("one@example.test");
+    const [, token] =
+      /http:\/\/north\.example\.test\/verify-email#(\S+)/.exec(
+        mail?.text ?? "",
+      ) ?? [];
+    expect(token).toBeTruthy();
+    expect((await ledgerOf(m.id)).hasEmail).toBe(false);
+    // At the other library's address the token means nothing.
+    expect(
+      (
+        await post("/session/email/confirm", { token }, undefined, {
+          host: "localhost:3000",
+        })
+      ).status,
+    ).toBe(422);
+    expect((await post("/session/email/confirm", { token })).json).toEqual({
+      confirmed: true,
+    });
+    const ledger = await ledgerOf(m.id);
+    expect(ledger.hasEmail).toBe(true);
+    // Staff learn that there is an address, never what it is.
+    expect(JSON.stringify(ledger)).not.toContain("one@example.test");
+    const mine = await h.call("GET", "/me/email", {
+      cookie: m.cookie,
+      headers: NORTH,
+    });
+    expect(mine.json).toEqual({ email: "one@example.test", pending: null });
+    const gone = await h.call("DELETE", "/me/email", {
+      cookie: m.cookie,
+      headers: NORTH,
+    });
+    expect(gone.json).toEqual({ email: null, pending: null });
+  });
+
+  it("answers a forgotten password the same for any card, and mails only a confirmed address", async () => {
+    const m = await member("Email Two");
+    await h.call("PUT", "/me/email", {
+      cookie: m.cookie,
+      headers: NORTH,
+      body: { email: "two@example.test" },
+    });
+    const token = /#(\S+)/.exec(sent.at(-1)?.text ?? "")?.[1];
+    await post("/session/email/confirm", { token });
+    const before = sent.length;
+    const known = await post("/session/reset", { cardNumber: m.card });
+    const unknown = await post("/session/reset", { cardNumber: "S27-00000" });
+    expect([known.status, unknown.status]).toEqual([202, 202]);
+    expect(unknown.json).toEqual(known.json);
+    expect(sent.length).toBe(before + 1);
+    const link = /http:\/\/north\.example\.test\/sign-in\?setup#(\S+)/.exec(
+      sent.at(-1)?.text ?? "",
+    )?.[1];
+    const q = new URLSearchParams(link);
+    // The old password still works until the link is used.
+    expect(
+      (await post("/session/card", { cardNumber: m.card, password: GOOD }))
+        .status,
+    ).toBe(200);
+    const set = await post("/session/setup", {
+      cardNumber: q.get("card"),
+      code: q.get("code"),
+      password: "a wholly new password",
+    });
+    expect(set.status).toBe(200);
+    expect(
+      (await post("/session/card", { cardNumber: m.card, password: GOOD }))
+        .status,
+    ).toBe(401);
+  });
+
+  it("limits how many messages one card can ask for", async () => {
+    const m = await apiHarness({
+      rateLimiter: new MemoryRateLimiter(),
+      sendNotice: async () => {},
+    });
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i < 5; i++)
+        statuses.push(
+          (
+            await m.call("POST", "/session/reset", {
+              body: { cardNumber: "CL-S-24-0142" },
+            })
+          ).status,
+        );
+      expect(statuses).toEqual([202, 202, 202, 202, 429]);
+    } finally {
+      await m.close();
+    }
+  });
+
+  it("says so when the library sends no email", async () => {
+    const off = await apiHarness();
+    try {
+      const r = await off.call("POST", "/session/reset", {
+        body: { cardNumber: "S27-00000" },
+      });
+      expect(r.status).toBe(409);
+      expect(r.json.code).toBe("email_off");
+    } finally {
+      await off.close();
+    }
+  });
+
+  it("closes a member's own account with their password, and takes the cookie away", async () => {
+    const m = await member("Leaving Soon");
+    const wrong = await post(
+      "/me/close",
+      { password: "not it at all" },
+      m.cookie,
+    );
+    expect(wrong.status).toBe(422);
+    const closed = await post("/me/close", { password: GOOD }, m.cookie);
+    expect(closed.json).toEqual({ closed: true });
+    expect(
+      (await h.call("GET", "/loans", { cookie: m.cookie, headers: NORTH }))
+        .status,
+    ).toBe(401);
+    expect(
+      (await post("/session/card", { cardNumber: m.card, password: GOOD }))
+        .status,
+    ).toBe(401);
+    expect((await ledgerOf(m.id)).status).toBe(404);
+  });
+
+  it("lets staff close a member's account, and never the only admin's", async () => {
+    const m = await member("Closed By Staff");
+    const other = await member("Not Staff");
+    expect(
+      (await post(`/desk/members/${m.id}/close`, undefined, other.cookie))
+        .status,
+    ).toBe(403);
+    const r = await post(
+      `/desk/members/${m.id}/close`,
+      undefined,
+      admin.cookie,
+    );
+    expect(r.json).toEqual({ closed: true });
+    const me = await post("/me/close", { password: GOOD }, admin.cookie);
+    expect(me.status).toBe(409);
+    expect(me.json.detail).toMatch(/only admin/);
   });
 });
 

@@ -47,6 +47,7 @@ export async function apiHarness(overrides: Partial<ApiDeps> = {}) {
     trustedOrigins: [ORIGIN],
     cronSecret: undefined,
     now: () => demoNow(),
+    resetFloorMs: 0,
     // Scrypt is slow on purpose; these tests are about the rules around it.
     passwords: {
       hash: async (p) => `hashed:${p}`,

@@ -14,7 +14,7 @@ import { Endpaper } from "@/components/marbling/Endpaper";
 import { prefersReducedMotion } from "@/design/animate";
 import { easeInOutCubic, MOTION, seg } from "@/design/motion";
 import s from "./book.module.css";
-import { FirstPage, type Persona } from "./FirstPage";
+import { FirstPage, LibraryFirstPage, type Persona } from "./FirstPage";
 
 const C = MOTION.coverOpen;
 /** Below this scale the two-page spread is unreadable: show one page at a time. */
@@ -78,8 +78,23 @@ const FIRST_CAPTION: Record<Persona, [string, string]> = {
   ],
 };
 
-/** Landing (DESIGN.md §4): the closed book opens on scroll. */
-export function BookOpening() {
+/** A library of one's own has no demo readers: its plate signs members in. */
+const OWN_CAPTIONS: Record<CaptionId, [string, string]> = {
+  cover: CAPTIONS.cover,
+  endpaperAndPlate: [
+    "The endpaper and the plate.",
+    "Drag to comb the marbled ink, click to drop a colour. Sign in, or keep scrolling.",
+  ],
+  endpaper: CAPTIONS.endpaper,
+  plate: ["The ex libris plate.", "Sign in, or keep scrolling."],
+  first: ["The first page.", "Where everything is kept."],
+};
+
+/**
+ * Landing (DESIGN.md §4): the closed book opens on scroll. Without `library` it is the demo, with
+ * its two readers; with one, the same book carries that library's name and a way in.
+ */
+export function BookOpening({ library }: { library?: { name: string } }) {
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -228,7 +243,7 @@ export function BookOpening() {
 
   // Keyboard users reach the plate's buttons even while the cover is closed.
   // Only for keyboard focus: a window regaining focus re-fires `focus` too.
-  const showPlate = (e: FocusEvent<HTMLButtonElement>) => {
+  const showPlate = (e: FocusEvent<HTMLElement>) => {
     if (!e.currentTarget.matches(":focus-visible")) return;
     const r = raw.current;
     const want = PLATE_RAW[mode.current];
@@ -237,8 +252,18 @@ export function BookOpening() {
     if (!visible) jumpTo(scrollFor(want));
   };
 
-  const [title, text] =
-    caption === "first" ? FIRST_CAPTION[persona] : CAPTIONS[caption];
+  const [title, text] = library
+    ? OWN_CAPTIONS[caption]
+    : caption === "first"
+      ? FIRST_CAPTION[persona]
+      : CAPTIONS[caption];
+  const libraryName = library?.name ?? "Central Library";
+  /** Turn to the first page; the demo also signs its reader in on the way. */
+  const turnToFirst = () => {
+    if (!library) return openAs(persona);
+    jumpTo(scrollFor(C.rawScale * C.personaScrollTo));
+    firstPage.current?.focus({ preventScroll: true });
+  };
 
   return (
     <section
@@ -257,16 +282,22 @@ export function BookOpening() {
                 className={s.rightPage}
                 tabIndex={-1}
                 aria-label={
-                  persona === "ravi"
-                    ? "Ravi’s desk today"
-                    : "Aisha’s shelf today"
+                  library
+                    ? `Inside ${library.name}`
+                    : persona === "ravi"
+                      ? "Ravi’s desk today"
+                      : "Aisha’s shelf today"
                 }
               >
-                <FirstPage
-                  persona={persona}
-                  ribbon={ribbon}
-                  signedIn={signedIn === persona}
-                />
+                {library ? (
+                  <LibraryFirstPage name={library.name} />
+                ) : (
+                  <FirstPage
+                    persona={persona}
+                    ribbon={ribbon}
+                    signedIn={signedIn === persona}
+                  />
+                )}
               </section>
 
               <div ref={fly} className={s.leaf}>
@@ -279,31 +310,52 @@ export function BookOpening() {
                     />
                     <div className={s.plateName}>
                       Kosha
-                      <small lang="hi">कोश · Central Library</small>
+                      <small lang="hi">कोश · {libraryName}</small>
                     </div>
                     <p className={s.motto}>
                       This library belongs to everyone who reads in it.
                     </p>
-                    <div className={s.personas}>
-                      <button
-                        type="button"
-                        className={`${s.persona} ${s.personaPrimary}`}
-                        onClick={() => openAs("aisha")}
-                        onFocus={showPlate}
-                      >
-                        Open as Aisha · member
-                      </button>
-                      <button
-                        type="button"
-                        className={s.persona}
-                        onClick={() => openAs("ravi")}
-                        onFocus={showPlate}
-                      >
-                        Run the desk as Ravi · librarian
-                      </button>
-                    </div>
+                    {library ? (
+                      <div className={s.personas}>
+                        <a
+                          href="/sign-in"
+                          className={`${s.persona} ${s.personaPrimary}`}
+                          onFocus={showPlate}
+                        >
+                          Sign in with your library card
+                        </a>
+                        <a
+                          href="/walk"
+                          className={s.persona}
+                          onFocus={showPlate}
+                        >
+                          Walk the shelves
+                        </a>
+                      </div>
+                    ) : (
+                      <div className={s.personas}>
+                        <button
+                          type="button"
+                          className={`${s.persona} ${s.personaPrimary}`}
+                          onClick={() => openAs("aisha")}
+                          onFocus={showPlate}
+                        >
+                          Open as Aisha · member
+                        </button>
+                        <button
+                          type="button"
+                          className={s.persona}
+                          onClick={() => openAs("ravi")}
+                          onFocus={showPlate}
+                        >
+                          Run the desk as Ravi · librarian
+                        </button>
+                      </div>
+                    )}
                     <div className={s.hint}>
-                      demo personas · or keep scrolling to turn the page
+                      {library
+                        ? "or keep scrolling to turn the page"
+                        : "demo personas · or keep scrolling to turn the page"}
                     </div>
                   </div>
                   <i
@@ -326,11 +378,13 @@ export function BookOpening() {
                       <button
                         type="button"
                         className={s.tocItem}
-                        onClick={() => openAs(persona)}
+                        onClick={turnToFirst}
                       >
-                        {persona === "ravi"
-                          ? "The desk today"
-                          : "Your shelf today"}
+                        {library
+                          ? "Where everything is kept"
+                          : persona === "ravi"
+                            ? "The desk today"
+                            : "Your shelf today"}
                         <i />
                         <b>1</b>
                       </button>
@@ -370,7 +424,9 @@ export function BookOpening() {
                   <div lang="hi" className={`${s.coverHindi} gilt`}>
                     कोश
                   </div>
-                  <div className={`${s.coverSub} gilt`}>CENTRAL LIBRARY</div>
+                  <div className={`${s.coverSub} gilt`}>
+                    {libraryName.toUpperCase()}
+                  </div>
                   <i
                     className={s.shade}
                     style={{

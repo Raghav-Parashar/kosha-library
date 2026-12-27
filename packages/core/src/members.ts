@@ -91,6 +91,8 @@ export interface Ledger {
     state: "demo" | "password" | "code" | "none";
     codeExpires: string | null;
   };
+  /** Whether notices can reach them. The address itself is theirs. */
+  hasEmail: boolean;
   /** Whether the member keeps reading history. The history itself is theirs alone. */
   keepsHistory: boolean;
   loans: {
@@ -165,6 +167,7 @@ export async function memberLedger(
       state: signIn.state,
       codeExpires: signIn.codeExpires?.toISOString() ?? null,
     },
+    hasEmail: m.emailVerifiedAt !== null,
     keepsHistory: m.historyOptIn,
     loans: loans.map((l) => ({
       title: l.title,

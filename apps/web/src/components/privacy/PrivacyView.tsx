@@ -19,9 +19,14 @@ export interface PrivacyData {
   linkedReturns: number;
   /** False for the demo readers, who have none. */
   hasPassword: boolean;
+  /** The member's address: confirmed, and one still waiting for its link. */
+  contact: { email: string | null; pending: string | null };
+  /** Whether this library can send email at all. */
+  emailOn: boolean;
 }
 
-type Envelope = "history" | "export" | "delete" | "password";
+type Envelope =
+  "history" | "export" | "delete" | "password" | "email" | "close";
 
 async function call(
   url: string,
@@ -167,6 +172,55 @@ export function PrivacyView({ data }: { data: PrivacyData }) {
     return true;
   }
 
+  const [contact, setContact] = useState(data.contact);
+  async function saveEmail(email: string | null) {
+    if (busy) return false;
+    setBusy("email");
+    setAlerts((a) => ({ ...a, email: undefined }));
+    const r = await call(
+      "/api/v1/me/email",
+      email === null
+        ? { method: "DELETE" }
+        : {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email }),
+          },
+    );
+    setBusy(null);
+    if (!r.ok) {
+      fail("email", r.error);
+      return false;
+    }
+    setContact(r.body as PrivacyData["contact"]);
+    setStamps((s) => ({ ...s, email: email === null ? "REMOVED" : "SENT" }));
+    setSaid(
+      email === null
+        ? "Email address removed."
+        : `A link is on its way to ${email}. Open it to confirm the address.`,
+    );
+    return true;
+  }
+
+  async function closeAccount(password: string) {
+    if (busy) return;
+    setBusy("close");
+    setAlerts((a) => ({ ...a, close: undefined }));
+    const r = await call("/api/v1/me/close", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    if (!r.ok) {
+      setBusy(null);
+      return fail("close", r.error);
+    }
+    setStamps((s) => ({ ...s, close: "CLOSED" }));
+    setSaid("Your account is closed.");
+    // Long enough to see the stamp land; then out, for good.
+    setTimeout(() => window.location.assign("/"), 1200);
+  }
+
   const nothingToDelete = state.loggedReads === 0 && state.linkedReturns === 0;
 
   return (
@@ -267,6 +321,30 @@ export function PrivacyView({ data }: { data: PrivacyData }) {
         </EnvelopeCard>
         {data.hasPassword && (
           <EnvelopeCard
+            title="Email"
+            line={
+              !data.emailOn
+                ? "This library doesn’t send email yet. Notices wait for you at the desk"
+                : contact.email
+                  ? `${contact.email} · for hold and overdue notices, and a forgotten password`
+                  : contact.pending
+                    ? `A link went to ${contact.pending}. Open it to confirm`
+                    : "None · add one for hold and overdue notices, and a forgotten password"
+            }
+            stamp={stamps.email}
+            alert={alerts.email}
+          >
+            {data.emailOn && (
+              <EmailForm
+                busy={busy === "email"}
+                has={contact.email !== null || contact.pending !== null}
+                onSave={saveEmail}
+              />
+            )}
+          </EnvelopeCard>
+        )}
+        {data.hasPassword && (
+          <EnvelopeCard
             title="Password"
             line="Known only to you"
             stamp={stamps.password}
@@ -276,6 +354,17 @@ export function PrivacyView({ data }: { data: PrivacyData }) {
               busy={busy === "password"}
               onChange={changePassword}
             />
+          </EnvelopeCard>
+        )}
+        {data.hasPassword && (
+          <EnvelopeCard
+            title="Close my account"
+            line="Removes your card and everything kept with it, for good. Return your books first"
+            stamp={stamps.close}
+            alert={alerts.close}
+            danger
+          >
+            <CloseForm busy={busy === "close"} onClose={closeAccount} />
           </EnvelopeCard>
         )}
       </ul>
@@ -430,5 +519,142 @@ function shred(el: HTMLElement | null) {
   setTimeout(
     () => strips.remove(),
     S.delay + S.strips * S.stagger + S.duration + 100,
+  );
+}
+
+function EmailForm({
+  busy,
+  has,
+  onSave,
+}: {
+  busy: boolean;
+  has: boolean;
+  onSave: (email: string | null) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  if (!open)
+    return (
+      <div className="vault-confirm">
+        <button
+          type="button"
+          className="vault-btn"
+          onClick={() => setOpen(true)}
+        >
+          {has ? "Change" : "Add"}
+        </button>
+        {has && (
+          <button
+            type="button"
+            className="vault-btn"
+            data-tone="quiet"
+            aria-disabled={busy}
+            onClick={() => void onSave(null)}
+          >
+            Remove
+          </button>
+        )}
+      </div>
+    );
+  return (
+    <form
+      className="vault-password"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSave(email).then((ok) => {
+          if (!ok) return;
+          setEmail("");
+          setOpen(false);
+        });
+      }}
+    >
+      <label>
+        Email address <small>a link goes there to confirm it</small>
+        <input
+          // biome-ignore lint/a11y/noAutofocus: the member has just asked for this form
+          autoFocus
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+      </label>
+      <div className="vault-confirm">
+        <button type="submit" className="vault-btn" aria-disabled={busy}>
+          {busy ? "Sending…" : "Send the link"}
+        </button>
+        <button
+          type="button"
+          className="vault-btn"
+          data-tone="quiet"
+          onClick={() => setOpen(false)}
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function CloseForm({
+  busy,
+  onClose,
+}: {
+  busy: boolean;
+  onClose: (password: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  if (!open)
+    return (
+      <button
+        type="button"
+        className="vault-btn"
+        data-tone="danger"
+        onClick={() => setOpen(true)}
+      >
+        Close account
+      </button>
+    );
+  return (
+    <form
+      className="vault-password"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onClose(password);
+      }}
+    >
+      <label>
+        Your password <small>this can’t be undone</small>
+        <input
+          // biome-ignore lint/a11y/noAutofocus: the member has just asked for this form
+          autoFocus
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
+      </label>
+      <div className="vault-confirm">
+        <button
+          type="submit"
+          className="vault-btn"
+          data-tone="danger"
+          aria-disabled={busy}
+        >
+          {busy ? "Closing…" : "Yes, close it"}
+        </button>
+        <button
+          type="button"
+          className="vault-btn"
+          data-tone="quiet"
+          onClick={() => setOpen(false)}
+        >
+          Keep it
+        </button>
+      </div>
+    </form>
   );
 }

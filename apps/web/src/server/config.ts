@@ -20,7 +20,7 @@ export interface ServerConfig {
   libraryHosts: LibraryHosts;
   cronSecret: string | undefined;
   /** Resend (free tier) for notices. Both parts or nothing is sent. */
-  email: { apiKey: string; from: string } | undefined;
+  email: { apiKey: string; from: string; apiUrl?: string } | undefined;
   /** Upstash Redis (free tier) for rate limits shared by every server instance. */
   redis: { url: string; token: string } | undefined;
   /** Sentry (free tier): server errors, without their messages. */
@@ -81,7 +81,12 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     cronSecret: env.CRON_SECRET || undefined,
     email:
       env.RESEND_API_KEY && env.KOSHA_EMAIL_FROM
-        ? { apiKey: env.RESEND_API_KEY, from: env.KOSHA_EMAIL_FROM }
+        ? {
+            apiKey: env.RESEND_API_KEY,
+            from: env.KOSHA_EMAIL_FROM,
+            // Only the end-to-end run sets this, to keep its messages on this machine.
+            ...(env.RESEND_API_URL ? { apiUrl: env.RESEND_API_URL } : {}),
+          }
         : undefined,
     redis:
       env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN

@@ -12,6 +12,9 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 - Borrowed-together suggestions, from pairs at least three readers share. The demo has none.
 - Several libraries on one deployment, each at its own address, with real sign-in: a card number and a password the member chooses with a one-time code from the desk.
 - A draft's subjects can be edited before filing.
+- Members add an email address and confirm it by a link; notices go there, and so does a link for a forgotten password.
+- Closing an account: by the member, or by staff. It removes the member and what is kept about them.
+- A library of your own has its own cover: its name on the cloth, and a plate that signs members in.
 - `pnpm deploy:check`, which tests a deployed site from outside.
 - ISBN drafts from Open Library, then the Library of Congress. Filing a draft puts its subjects under their Library of Congress headings.
 - Security headers, error and offline pages, install on a phone.
@@ -24,7 +27,7 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 |---|---|
 | Put the site online | Vercel and Neon accounts ([deploy.md](deploy.md)) |
 | Search by meaning | A Cloudflare account and token, then `pnpm pipeline:embed`. The cut-off distance in `server/semantic.ts` is a guess until then |
-| Email notices, shared rate limits and answers | Resend and Upstash accounts |
+| Email notices, confirmation and password links; shared rate limits and answers | Resend and Upstash accounts. No real message has been sent yet |
 | Error reports and traces | Sentry and Langfuse accounts. Neither has received a real report yet |
 | Try Gemini and Workers AI | A key each. Neither has answered a real question yet |
 | The 25,000-title catalogue | Permission to download the Open Library dumps (several GB) |
@@ -32,9 +35,7 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 
 ## Still to build
 
-1. **Email addresses for members.** A registered member has none, so hold-ready and overdue notices reach nobody yet, and a forgotten password means a visit to the desk.
-2. **Closing an account.** Staff can lock someone out with a new setup code, but not remove a member.
-3. **A cover for a library of your own.** The cover and its two personas belong to the demo; another library's front door is its shelves.
+Nothing from the spec. What remains is in "Needs the owner" above.
 
 ## Limits of the age filter
 

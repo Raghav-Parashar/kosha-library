@@ -4,7 +4,7 @@ import { type CSSProperties, Suspense } from "react";
 import { HEADER_H, MemberHeader } from "@/components/rooms/MemberHeader";
 import { Room } from "@/components/rooms/Room";
 import { ShelfView } from "@/components/shelf/ShelfView";
-import { currentMember } from "@/server/session";
+import { currentMember, wayIn } from "@/server/session";
 import { loadShelf } from "@/server/shelf";
 
 export const metadata: Metadata = { title: "My shelf" };
@@ -30,7 +30,7 @@ export default function ShelfPage() {
 
 async function ShelfContent() {
   const me = await currentMember();
-  if (me.status === "signed-out") redirect("/");
+  if (me.status === "signed-out") redirect(await wayIn());
   if (me.status === "unavailable") {
     return (
       <div className="mx-auto max-w-[720px] px-6 py-24">

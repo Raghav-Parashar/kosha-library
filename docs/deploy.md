@@ -11,7 +11,7 @@ Checked on 25 December 2026 on each provider's own pages. Check again before rel
 | Vercel Hobby | The site and API | 1M function calls, 4 CPU-hours, 100 GB transfer a month; the site pauses past that. Cron runs at most once a day, at any minute within the hour. Read Vercel's fair-use page first if this is more than a demo. |
 | Neon Free | Both databases, one project each | 1 GB and 100 compute-hours a project a month, 5 GB transfer. It sleeps after 5 idle minutes, so the first visit after a pause is slower. |
 | Upstash Redis | Shared rate limits and recent answers (optional) | 500,000 commands a month, one database |
-| Resend | Email notices (optional) | 100 emails a day, 3,000 a month |
+| Resend | Email: notices, address confirmation, password links (optional) | 100 emails a day, 3,000 a month |
 | Cloudflare Workers AI | Search by meaning, last-choice model (optional) | 10,000 neurons a day |
 | Google Gemini | Model (optional) | Flash-Lite is free of charge, and Google uses what is sent to improve its products |
 | Sentry Developer | Error reports (optional) | 5,000 errors a month, one user (checked 26 December 2026) |
@@ -70,7 +70,7 @@ DATABASE_URL_CIRCULATION='<direct>' pnpm library:add --slug=north --name="North 
 
 It prints the first admin's card number and a one-time setup code. Keep that line: the code is not stored, and it lasts 7 days.
 
-Then point `north.example.org` at the site, set `KOSHA_LIBRARY_HOSTS=north.example.org=north` and redeploy (it is read while building). The new library starts empty, with starter loan rules. The admin opens `north.example.org/sign-in?setup`, chooses a password, registers staff and members on the Members page, and catalogues books by ISBN or MARC file. [How sign-in works](backend.md#signing-in).
+Then point `north.example.org` at the site, set `KOSHA_LIBRARY_HOSTS=north.example.org=north` and redeploy (it is read while building). The new library starts empty, with starter loan rules. The library's address opens on its own cover. The admin opens `north.example.org/sign-in?setup`, chooses a password, registers staff and members on the Members page, and catalogues books by ISBN or MARC file. [How sign-in works](backend.md#signing-in).
 
 ## Docker
 

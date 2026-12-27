@@ -260,6 +260,10 @@ export function RegisterView({ data }: { data: RegisterData }) {
         ledger={ledger}
         canIssue={data.canRegister}
         issued={current ? issued[current.id] : undefined}
+        onClosed={(id) => {
+          setAll((cards) => cards.filter((c) => c.id !== id));
+          setAt(0);
+        }}
         onIssued={(id, code) => {
           setIssued((i) => ({ ...i, [id]: code }));
           setLedgers((l) => {
@@ -295,6 +299,7 @@ function LedgerPage({
   canIssue,
   issued,
   onIssued,
+  onClosed,
   onAgeBand,
 }: {
   ledger: Ledger | undefined;
@@ -303,6 +308,7 @@ function LedgerPage({
   canIssue: boolean;
   issued: Issued | undefined;
   onIssued: (memberId: string, code: Issued) => void;
+  onClosed: (memberId: string) => void;
   onAgeBand: (memberId: string, ageBand: Ledger["ageBand"]) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -386,6 +392,16 @@ function LedgerPage({
             note="A child or teen sees only books marked for them. Staff accounts see everything."
             onSaved={(v) => onAgeBand(ledger.id, v)}
           />
+          {canIssue && ledger.signIn.state !== "demo" && (
+            <>
+              <div className="register-ledger-h">account</div>
+              <CloseLines
+                key={ledger.id}
+                ledger={ledger}
+                onClosed={() => onClosed(ledger.id)}
+              />
+            </>
+          )}
         </>
       )}
     </section>
@@ -436,6 +452,9 @@ function SignInLines({
         {state === "code" && codeExpires
           ? `, good until ${dayMonth(codeExpires.slice(0, 10))}`
           : ""}
+        {ledger.hasEmail
+          ? " · has a confirmed email address"
+          : " · no email address, so notices wait at the desk"}
       </div>
       {issued && (
         <output className="register-code">
@@ -484,6 +503,76 @@ function SignInLines({
             </button>
           </div>
         ))}
+      {error && (
+        <div role="alert" className="register-warn">
+          {error}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Close a member's account. Asked twice: it can't be undone. */
+function CloseLines({
+  ledger,
+  onClosed,
+}: {
+  ledger: Ledger;
+  onClosed: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function close() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const r = await send<{ closed: true }>(
+      `/api/v1/desk/members/${ledger.id}/close`,
+    );
+    setBusy(false);
+    setAsking(false);
+    if (r.ok) onClosed();
+    else setError(r.error);
+  }
+
+  return (
+    <>
+      {asking ? (
+        <div className="register-ask">
+          <span>
+            This removes {ledger.displayName} and their records for good. Go on?
+          </span>
+          <button
+            type="button"
+            className="ledger-btn"
+            data-tone="danger"
+            aria-disabled={busy}
+            onClick={() => void close()}
+          >
+            Yes, close it
+          </button>
+          <button
+            type="button"
+            className="ledger-btn"
+            onClick={() => setAsking(false)}
+          >
+            Keep it
+          </button>
+        </div>
+      ) : (
+        <div>
+          <button
+            type="button"
+            className="ledger-btn"
+            data-tone="danger"
+            onClick={() => setAsking(true)}
+          >
+            Close account
+          </button>
+        </div>
+      )}
       {error && (
         <div role="alert" className="register-warn">
           {error}

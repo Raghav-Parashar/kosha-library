@@ -1,15 +1,16 @@
 // Notices by email through Resend's HTTP API (free tier). Server-only.
 import type { Sender } from "@kosha/core";
 
+const RESEND = "https://api.resend.com/emails";
 /** Resend allows 10 requests a second per account. */
 const PACE_MS = 150;
 
 export function resendSender(
-  config: { apiKey: string; from: string },
+  config: { apiKey: string; from: string; apiUrl?: string | undefined },
   fetcher: typeof fetch = fetch,
 ): Sender {
   return async (m) => {
-    const res = await fetcher("https://api.resend.com/emails", {
+    const res = await fetcher(config.apiUrl ?? RESEND, {
       method: "POST",
       headers: {
         authorization: `Bearer ${config.apiKey}`,

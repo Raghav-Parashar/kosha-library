@@ -87,12 +87,38 @@ const audit = async (what) => {
 const ADMIN = "the first desk password";
 const FIRST = "four quiet reading rooms";
 const SECOND = "five quiet reading rooms";
+const THIRD = "six quiet reading rooms";
+/** The newest link in the messages the app has sent (see mail-sink.mjs). */
+const lastLink = () => {
+  const lines = readFileSync(process.env.MAIL, "utf8").trim().split("\n");
+  const text = JSON.parse(lines.at(-1) || "{}").text ?? "";
+  return /https?:\/\/\S+/.exec(text)?.[0];
+};
 try {
   // ---- The first admin, at 1440px, by keyboard ----
   await b.viewport(1440, 900);
+  await go(`${north}/`);
+  await until("the cover", `!!document.querySelector('a[href="/sign-in"]')`);
+  const cover = await b.evaluate(`document.querySelector('main').innerText`);
+  say(
+    cover.includes("NORTH CAMPUS LIBRARY") &&
+      cover.includes("Sign in with your library card") &&
+      !/Aisha|Ravi/.test(cover),
+    "the library has its own cover, with no demo readers",
+  );
+  await audit("the library's cover, 1440px");
+  await shot("cover-1440");
+  await b.evaluate(`scrollTo(0, document.documentElement.scrollHeight * 0.36)`);
+  await sleep(900);
+  await shot("plate-1440");
+  await b.evaluate(`scrollTo(0, document.documentElement.scrollHeight)`);
+  await sleep(900);
+  await audit("the library's first page, 1440px");
+  await shot("first-page-1440");
   await go(`${north}/desk`);
-  await at("/walk");
-  say(true, "a visitor to the desk is sent to the shelves");
+  await at("/sign-in");
+  say(true, "a visitor to the desk is sent to the sign-in card");
+  await go(`${north}/walk`);
   await until(
     "the header",
     `!!document.querySelector('header a[href="/sign-in"]')`,
@@ -177,7 +203,7 @@ try {
   await audit("the new member's ledger, 1440px");
   await shot("registered-1440");
   await click("Sign out");
-  await at("/walk");
+  await at("/");
 
   // ---- The member, at 390px with reduced motion, by keyboard ----
   await b.viewport(390, 844);
@@ -216,10 +242,53 @@ try {
   await audit("a new member's Home, 390px");
   await shot("home-390");
 
-  // ---- Changing it ----
+  // ---- An email address, confirmed by its link ----
   await go(`${north}/privacy`);
-  await click("Change");
-  await until("the form", `!!document.querySelector('.vault-password input')`);
+  await click("Add");
+  await until(
+    "the form",
+    `!!document.querySelector('.vault-password input[type="email"]')`,
+  );
+  await b.type("meera@example.test");
+  await b.key("Enter");
+  await until(
+    "the stamp",
+    `[...document.querySelectorAll('.envelope-stamp')].some(s => s.textContent.includes('SENT'))`,
+  );
+  const confirmLink = lastLink();
+  say(
+    confirmLink?.startsWith(`${north}/verify-email#`),
+    "a confirmation link is sent to the address",
+  );
+  await sleep(700);
+  await audit("privacy with an address waiting, 390px");
+  await shot("email-390");
+  await go(confirmLink);
+  await audit("confirm your email, 390px");
+  await click("Confirm this address");
+  await until(
+    "confirmed",
+    `document.querySelector('h1')?.textContent === 'Address confirmed'`,
+  );
+  say(true, "opening the link and pressing the button confirms it");
+  await shot("confirmed-390");
+
+  // ---- Changing the password ----
+  await go(`${north}/privacy`);
+  say(
+    await b.evaluate(
+      `document.body.innerText.includes('meera@example.test · for hold')`,
+    ),
+    "Privacy shows the confirmed address",
+  );
+  // The Email envelope has a Change button too.
+  await b.evaluate(
+    `[...document.querySelectorAll('.envelope')].find(e => e.querySelector('.envelope-title').textContent === 'Password').querySelector('button').click()`,
+  );
+  await until(
+    "the form",
+    `!!document.querySelector('.vault-password input[type="password"]')`,
+  );
   await fill(FIRST);
   await b.type(SECOND);
   await b.key("Enter");
@@ -232,7 +301,7 @@ try {
   await audit("privacy with a password, 390px");
   await shot("password-390");
   await click("Sign out");
-  await at("/walk");
+  await at("/");
 
   // ---- Back in with the new one, at 1440px ----
   await b.viewport(1440, 900);
@@ -259,6 +328,72 @@ try {
       );
   }
   say(true, "the old password is refused and the new one works");
+
+  // ---- Forgotten: a link by email, which leaves the old password alone until it is used ----
+  // Home has only just arrived: let it finish loading before pressing anything.
+  await until("Home", `document.readyState === 'complete'`);
+  await sleep(800);
+  await click("Sign out");
+  await at("/");
+  await go(`${north}/sign-in`);
+  await click("Forgot your password?");
+  await until(
+    "the form",
+    `document.querySelector('h1')?.textContent === 'Forgot your password?'`,
+  );
+  await audit("forgot your password, 1440px");
+  await focus('input[name="username"]');
+  await b.type(memberCard);
+  await b.key("Enter");
+  await until(
+    "the answer",
+    `!!document.querySelector('.signin [role="status"]')`,
+  );
+  await shot("forgot-1440");
+  const resetLink = lastLink();
+  say(
+    resetLink?.startsWith(`${north}/sign-in?setup#card=`),
+    "a password link is sent to the confirmed address",
+  );
+  await go(resetLink);
+  await until(
+    "the link to fill the form",
+    `document.querySelector('input[name="setup-code"]')?.value.length > 10`,
+  );
+  say(
+    (await b.evaluate(`location.hash`)) === "",
+    "the code is taken out of the address bar",
+  );
+  await focus('input[name="password"]');
+  await b.type(THIRD);
+  await b.key("Enter");
+  await at("/home");
+  say(true, "the link sets a new password and signs in");
+
+  // ---- Closing the account ----
+  await go(`${north}/privacy`);
+  await click("Close account");
+  await until(
+    "the form",
+    `!!document.querySelector('.vault-password input[type="password"]')`,
+  );
+  await audit("closing an account, 1440px");
+  await b.type(THIRD);
+  // The envelopes rise into place; give them time before the picture.
+  await sleep(1500);
+  await shot("close-1440");
+  await b.key("Enter");
+  await at("/");
+  await go(`${north}/sign-in`);
+  await focus('input[name="username"]');
+  await fill(memberCard);
+  await b.type(THIRD);
+  await b.key("Enter");
+  await until(
+    "a refusal",
+    `!!document.querySelector('.signin [role="alert"]')`,
+  );
+  say(true, "a closed account can't sign in");
 
   // ---- The demo library is as it was ----
   await go(`${demo}/sign-in`);

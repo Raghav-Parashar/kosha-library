@@ -69,4 +69,6 @@ export const RULES = {
   mcp: { limit: 60, windowMs: 60_000 },
   ai: { limit: 10, windowMs: 60_000 },
   read: { limit: 300, windowMs: 60_000 },
+  /** Messages one card may ask for: address confirmations and password links. */
+  mail: { limit: 4, windowMs: 3_600_000 },
 } as const;

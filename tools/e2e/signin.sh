@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Real sign-in, end to end, in a second library on throwaway databases: the first admin sets a
-# password, registers a member at the desk, and the member signs in, by keyboard, at 1440px and 390px.
+# password, registers a member at the desk, and the member signs in, confirms an email address, resets
+# a forgotten password by its link and closes the account, by keyboard, at 1440px and 390px.
 # Needs `pnpm db:up` and google-chrome. It builds the app itself, because a deployment that serves
 # several libraries is built knowing their addresses, and puts the ordinary build back afterwards.
 set -euo pipefail
@@ -13,12 +14,16 @@ drop() {
   done
 }
 server=""
+sink=""
 finish() {
   if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; fi
+  if [ -n "$sink" ]; then kill "$sink" 2>/dev/null || true; fi
+  rm -f "$mail"
   drop
   # CI throws the build away; a laptop wants the ordinary one back.
   if [ -z "${CI:-}" ]; then (unset KOSHA_LIBRARY_HOSTS; pnpm -s build >/dev/null 2>&1) || echo "Run pnpm build again."; fi
 }
+mail="$(mktemp)"
 drop
 trap finish EXIT
 psql "CREATE DATABASE kosha_signin_circulation"
@@ -30,8 +35,11 @@ export BETTER_AUTH_URL="http://localhost:$port" KOSHA_DEMO_MODE=true
 export KOSHA_LIBRARY_HOSTS="north.localhost:$port=north"
 BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
 export BETTER_AUTH_SECRET
+# Messages go to a file on this machine, never to a mail service.
+export RESEND_API_URL="http://127.0.0.1:$((port + 1))" KOSHA_EMAIL_FROM="Kosha <library@example.test>"
+export RESEND_API_KEY="unused-by-the-local-sink"
 for name in ANTHROPIC_API_KEY GROQ_API_KEY GOOGLE_GENERATIVE_AI_API_KEY CLOUDFLARE_API_TOKEN \
-  RESEND_API_KEY UPSTASH_REDIS_REST_URL SENTRY_DSN LANGFUSE_SECRET_KEY; do
+  UPSTASH_REDIS_REST_URL SENTRY_DSN LANGFUSE_SECRET_KEY; do
   export "$name="
 done
 
@@ -53,4 +61,6 @@ for _ in $(seq 60); do
   curl -sf -o /dev/null "http://localhost:$port/api/v1/health" && break
   sleep 0.5
 done
-ADMIN_CARD="$card" ADMIN_CODE="$code" node tools/e2e/signin.mjs "$port"
+node tools/e2e/mail-sink.mjs "$((port + 1))" "$mail" &
+sink=$!
+ADMIN_CARD="$card" ADMIN_CODE="$code" MAIL="$mail" node tools/e2e/signin.mjs "$port"

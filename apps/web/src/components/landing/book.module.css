@@ -463,3 +463,26 @@ button.tocItem {
   font: 600 15px var(--font-sans);
   text-decoration: none;
 }
+
+/* ---------- A library of one's own ---------- */
+a.persona {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.roomRow {
+  min-height: 44px;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
+a.persona:focus-visible,
+.roomRow:focus-visible {
+  outline: 2px solid var(--cloth-teal);
+  outline-offset: 2px;
+}
+.roomRow > span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

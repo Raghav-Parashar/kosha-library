@@ -1,11 +1,11 @@
-import { privacyStatus } from "@kosha/core";
+import { contactOf, privacyStatus } from "@kosha/core";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { type CSSProperties, Suspense } from "react";
 import { PrivacyView } from "@/components/privacy/PrivacyView";
 import { HEADER_H, MemberHeader } from "@/components/rooms/MemberHeader";
 import { Room } from "@/components/rooms/Room";
-import { currentMember } from "@/server/session";
+import { currentMember, wayIn } from "@/server/session";
 
 export const metadata: Metadata = { title: "Privacy" };
 
@@ -29,7 +29,7 @@ export default function PrivacyPage() {
 
 async function PrivacyContent() {
   const me = await currentMember();
-  if (me.status === "signed-out") redirect("/");
+  if (me.status === "signed-out") redirect(await wayIn());
   if (me.status === "unavailable")
     return (
       <div className="mx-auto max-w-[720px] px-6 py-24 text-[#e9ecea]">
@@ -45,6 +45,8 @@ async function PrivacyContent() {
         firstName: name.split(" ")[0] ?? name,
         ...s,
         hasPassword: !me.member.demoPersona,
+        contact: await contactOf(me.services.db, me.actor),
+        emailOn: me.services.config.email !== undefined,
       }}
     />
   );

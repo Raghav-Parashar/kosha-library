@@ -8,7 +8,7 @@ import { HEADER_H } from "@/components/rooms/MemberHeader";
 import { Room } from "@/components/rooms/Room";
 import { StaffHeader } from "@/components/rooms/StaffHeader";
 import { loadDrafts } from "@/server/drafts";
-import { currentMember } from "@/server/session";
+import { currentMember, wayIn } from "@/server/session";
 
 export const metadata: Metadata = { title: "Catalogue drafts" };
 
@@ -32,7 +32,7 @@ export default function DraftsPage() {
 
 async function DraftsContent() {
   const me = await currentMember();
-  if (me.status === "signed-out") redirect("/");
+  if (me.status === "signed-out") redirect(await wayIn());
   if (me.status === "unavailable")
     return (
       <div className="mx-auto max-w-[720px] px-6 py-24 text-[#fbf6e6]">

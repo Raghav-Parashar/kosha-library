@@ -73,7 +73,7 @@ It resets the demo library in that database, so point it only at a throwaway dat
 | `KOSHA_LIBRARY_SLUG` | `central` | The library served at every address not listed below. |
 | `KOSHA_LIBRARY_HOSTS` | none | More libraries by address, `host=library`, comma-separated. Read at build time too. |
 | `CRON_SECRET` | none | Enables `GET /api/v1/internal/daily` and `/internal/demo-reset` with `Authorization: Bearer …` (Vercel Cron). |
-| `RESEND_API_KEY`, `KOSHA_EMAIL_FROM` | none | Both turn on email notices. Without them notices wait in the outbox. |
+| `RESEND_API_KEY`, `KOSHA_EMAIL_FROM` | none | Both turn on email: notices, address confirmation and password links. Without them notices wait in the outbox. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | none | Both move rate limits and the librarian's recent answers to shared Redis. |
 | `DEMO_ANCHOR` | `2026-12-09` | The demo's "today" for the seed and the reset. `today` uses the current date in IST. |
 | `ANTHROPIC_API_KEY` | none | Turns Claude on as the first provider in the chain. |
@@ -188,6 +188,11 @@ Errors are RFC 9457 `application/problem+json` with a stable `code`, for example
 | POST | `/session/card` | anyone | Body `{ cardNumber, password }`. Sets the session cookie |
 | POST | `/session/setup` | anyone | Body `{ cardNumber, code, password }`: spends a setup code, sets the password, signs in |
 | POST | `/me/password` | signed in | Body `{ current, next }` |
+| POST | `/session/reset` | anyone | Body `{ cardNumber }`. Mails a password link if the card has a confirmed address; always 202 |
+| POST | `/session/email/confirm` | anyone | Body `{ token }` from the confirmation link |
+| GET, PUT, DELETE | `/me/email` | signed in | Your address. PUT `{ email }` sends the link |
+| POST | `/me/close` | signed in | Body `{ password }`. Closes your account |
+| POST | `/desk/members/{id}/close` | staff | Closes a member's account |
 | POST | `/desk/members` | staff | Registers a member; answers with the setup code, once |
 | POST | `/desk/members/{id}/setup-code` | staff | A new setup code; ends the old password and sessions |
 | POST | `/ai/chat` | signed in | Body `{ message, history?, mode? }`. Streams server-sent events (see "AI librarian"). `mode: "template"` skips the models |
@@ -329,7 +334,7 @@ A failed step leaves a screenshot in `test-results/e2e`.
 
 ## Several libraries
 
-Every table names its library, and the address a request came to picks which one (`apps/web/src/server/library.ts`). That choice gives no rights: a session counts only in a library its user is a member of, so Ravi's cookie means nothing at another library's address. Recent answers and borrowed-together scores never cross over. The cover belongs to the demo, so another library's front door is its shelves (`/walk`).
+Every table names its library, and the address a request came to picks which one (`apps/web/src/server/library.ts`). That choice gives no rights: a session counts only in a library its user is a member of, so Ravi's cookie means nothing at another library's address. Recent answers and borrowed-together scores never cross over. Another library gets the same cover with its own name, a plate that signs members in, and a first page that lists its rooms and shows no figures.
 
 `pnpm library:add --slug=north --name="North Library" --admin="Asha Rao"` makes one and prints its first admin's card number and setup code.
 
@@ -344,9 +349,11 @@ The demo library has its two personas and nothing else. Every other library uses
 - **Passwords** are 10 to 128 characters, with no rules about symbols; a few obvious ones and the card number are refused. Members change theirs on the Privacy page, which signs out their other devices.
 - **Wrong tries.** A wrong card and a wrong password get the same answer. Five wrong tries in a row lock the card for 15 minutes, and sign-in allows 10 tries a minute per address. Anyone who knows a card number can therefore lock it for a while; they can't get in.
 - **Who may do what.** Librarians register members. Only an admin registers staff or gives staff a new setup code: a librarian holding an admin's code would be an admin.
-- **Not there yet:** members have no email address, so a reset means a visit to the desk and notices reach nobody; and there is no way to close an account.
+- **Email.** A member adds an address on the Privacy page. A link goes to it, and only pressing the button on the page it opens makes the address theirs; until then nothing else is sent there. Hold-ready and overdue notices then go to it. Staff see that a member has an address, never the address. Needs `RESEND_API_KEY` and `KOSHA_EMAIL_FROM`; without them the page says the library doesn't send email.
+- **Forgotten password.** With email on, Sign in offers "Forgot your password?". It sends a link, good once for 30 minutes, to the card's confirmed address. The answer is the same for any card, takes the same time, and the old password keeps working until the link is used, so nobody can lock a member out by asking in their name. One card can ask for four messages an hour. Tokens ride after the `#` of a link, so they reach no server log.
+- **Closing an account.** A member closes their own on the Privacy page, with their password; staff close a member's on the Members page, and only an admin a colleague's. It is refused while books are out or fines are open, and for a library's only admin. Open holds are cancelled, so a book waiting on the shelf goes to the next reader. The member, their settled fines, reading log, password and sessions are deleted; returned loans stay, linked to nobody; the audit log keeps the event without the name.
 
-`pnpm e2e:signin` runs all of this in Chrome on throwaway databases, by keyboard, at 1440px and 390px.
+`pnpm e2e:signin` runs all of this in Chrome on throwaway databases, by keyboard, at 1440px and 390px. Its messages go to a file on the same machine (`tools/e2e/mail-sink.mjs`), never to a mail service.
 
 ## Security headers
 

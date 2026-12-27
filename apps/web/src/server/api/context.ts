@@ -45,6 +45,8 @@ export interface ApiDeps {
   /** Sends one notice. Absent: notices wait in the outbox. */
   sendNotice?: Sender | undefined;
   now: () => Date;
+  /** The least a password-link request takes (tests pass 0). */
+  resetFloorMs?: number | undefined;
   /** How passwords are hashed. Absent: Better Auth's scrypt (tests pass a quick one). */
   passwords?: Passwords | undefined;
   /** ISBN lookup for catalogue drafts (see server/isbn-lookup.ts). Absent: nothing is found. */

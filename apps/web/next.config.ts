@@ -1,5 +1,4 @@
 import type { NextConfig } from "next";
-import { parseLibraryHosts } from "./src/server/library-hosts";
 
 const dev = process.env.NODE_ENV === "development";
 
@@ -50,18 +49,6 @@ const nextConfig: NextConfig = {
     : {}),
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
-  },
-  // The cover belongs to the demo library, with its two personas. At another library's address the
-  // front door is its shelves.
-  async redirects() {
-    return Object.keys(parseLibraryHosts(process.env.KOSHA_LIBRARY_HOSTS)).map(
-      (host) => ({
-        source: "/",
-        has: [{ type: "host" as const, value: host.replace(/:\d+$/, "") }],
-        destination: "/walk",
-        permanent: false,
-      }),
-    );
   },
   cacheComponents: true,
   partialPrefetching: true,

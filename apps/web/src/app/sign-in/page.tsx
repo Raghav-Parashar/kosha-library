@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { Room } from "@/components/rooms/Room";
 import { SignInForm } from "@/components/signin/SignInForm";
 import { visitedLibraryCard } from "@/server/library";
+import { getServices } from "@/server/services";
 import { currentMember } from "@/server/session";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -58,7 +59,12 @@ async function SignInContent({ searchParams }: { searchParams: SearchParams }) {
         </p>
       </div>
     );
+  const services = getServices();
   return (
-    <SignInForm libraryName={lib.name} startAtSetup={sp.setup !== undefined} />
+    <SignInForm
+      libraryName={lib.name}
+      startAtSetup={sp.setup !== undefined}
+      emailOn={services.ok && services.services.config.email !== undefined}
+    />
   );
 }

@@ -168,3 +168,48 @@ function RaviPage({ hello, signedIn }: { hello: string; signedIn: boolean }) {
     </div>
   );
 }
+
+const OPEN_TO_ALL: [href: string, room: string, what: string][] = [
+  ["/walk", "The stacks", "every book, by its class"],
+  ["/collections", "Collections", "the display tables"],
+  ["/ask", "Ask Kosha", "search the card drawer"],
+];
+const FOR_MEMBERS: [room: string, what: string][] = [
+  ["Your shelf", "loans, holds and due dates"],
+  ["The librarian", "answers from the catalogue"],
+  ["Privacy", "what is kept, and only what you choose"],
+];
+
+/**
+ * The first page of a library of one's own: where things are, and the way in. It shows no figures:
+ * only the demo's first page may, because those are labelled as invented.
+ */
+export function LibraryFirstPage({ name }: { name: string }) {
+  return (
+    <div className={s.first}>
+      <h4 className={s.greeting}>Welcome</h4>
+      <p className={s.sub}>{name}</p>
+      <div className={s.because}>Open to everyone</div>
+      <div>
+        {OPEN_TO_ALL.map(([href, room, what]) => (
+          <Link key={href} href={href} className={`${s.buyRow} ${s.roomRow}`}>
+            <span>{room}</span>
+            <span>{what}</span>
+          </Link>
+        ))}
+      </div>
+      <div className={s.because}>With your library card</div>
+      <div>
+        {FOR_MEMBERS.map(([room, what]) => (
+          <div key={room} className={s.buyRow}>
+            <span>{room}</span>
+            <span>{what}</span>
+          </div>
+        ))}
+      </div>
+      <Link href="/sign-in" className={s.enter}>
+        Sign in
+      </Link>
+    </div>
+  );
+}

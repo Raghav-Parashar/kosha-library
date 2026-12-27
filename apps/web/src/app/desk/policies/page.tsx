@@ -7,7 +7,7 @@ import { PolicyBoardView } from "@/components/policies/PolicyBoardView";
 import { HEADER_H } from "@/components/rooms/MemberHeader";
 import { Room } from "@/components/rooms/Room";
 import { StaffHeader } from "@/components/rooms/StaffHeader";
-import { currentMember } from "@/server/session";
+import { currentMember, wayIn } from "@/server/session";
 
 export const metadata: Metadata = { title: "Policies and calendar" };
 
@@ -31,7 +31,7 @@ export default function PoliciesPage() {
 
 async function PoliciesContent() {
   const me = await currentMember();
-  if (me.status === "signed-out") redirect("/");
+  if (me.status === "signed-out") redirect(await wayIn());
   if (me.status === "unavailable")
     return (
       <div className="mx-auto max-w-[720px] px-6 py-24 text-[#1c1a17]">

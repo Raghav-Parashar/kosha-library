@@ -1,14 +1,31 @@
 // Real sign-in: a library card number and a password. A member is registered at the desk and handed a
 // one-time setup code; with it they choose their own password, which staff never see. Passwords live
 // in Better Auth's `account` table, hashed by the hasher the caller passes in.
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
-import { account, auditLog, library, member, session, user } from "@kosha/db";
-import { and, eq, ne, sql } from "drizzle-orm";
+import {
+  createHash,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from "node:crypto";
+import {
+  account,
+  auditLog,
+  fine,
+  hold,
+  library,
+  loan,
+  member,
+  session,
+  user,
+} from "@kosha/db";
+import { and, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { type Actor, type Role, requireStaff } from "./actor";
 import type { AgeBand } from "./ages";
-import { audit, type Db, inTransaction } from "./context";
+import { audit, type Db, inTransaction, loadLibrary } from "./context";
+import type { Sender } from "./daily";
 import { cleanText } from "./drafts";
 import { DomainError, isUniqueViolation } from "./errors";
+import { cancelHold } from "./holds";
 import { UUID } from "./pagination";
 
 export interface Passwords {
@@ -21,6 +38,9 @@ export const SIGN_IN = {
   maxFailures: 5,
   lockMs: 15 * 60_000,
   setupCodeMs: 7 * 86_400_000,
+  /** A link sent by email: to confirm the address, and to choose a new password. */
+  emailLinkMs: 86_400_000,
+  resetLinkMs: 30 * 60_000,
   passwordMin: 10,
   passwordMax: 128,
 } as const;
@@ -56,10 +76,14 @@ const normalCode = (code: string) =>
     .replace(/[^A-Z0-9]/g, "");
 const sha256 = (s: string) => createHash("sha256").update(s).digest();
 
-function newSetupCode(): string {
+function codeOf(length: number): string {
   let code = "";
-  for (let i = 0; i < CODE_LENGTH; i++)
+  for (let i = 0; i < length; i++)
     code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+  return code;
+}
+function newSetupCode(): string {
+  const code = codeOf(CODE_LENGTH);
   return `${code.slice(0, 5)}-${code.slice(5)}`;
 }
 
@@ -574,4 +598,317 @@ export async function signInState(
     return { state: "code", codeExpires: m.setupCodeExpiresAt };
   const has = m.userId ? await passwordHashOf(db, m.userId) : null;
   return { state: has ? "password" : "none", codeExpires: null };
+}
+
+// ---------- Email: the member's own, confirmed by a link ----------
+
+const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>".]{2,}$/;
+
+async function myRow(db: Db, actor: Actor) {
+  const [m] = await db
+    .select()
+    .from(member)
+    .where(
+      and(eq(member.id, actor.memberId), eq(member.libraryId, actor.libraryId)),
+    );
+  if (!m) throw new DomainError("not_found");
+  if (m.demoPersona)
+    throw new DomainError(
+      "invalid_state",
+      "Demo readers are wiped every night: they keep no email or password.",
+    );
+  return m;
+}
+
+export interface Contact {
+  /** The confirmed address, where notices go. */
+  email: string | null;
+  /** An address still waiting for its link to be opened. */
+  pending: string | null;
+}
+
+export async function contactOf(
+  db: Db,
+  actor: Actor,
+  now = new Date(),
+): Promise<Contact> {
+  const [m] = await db
+    .select()
+    .from(member)
+    .where(eq(member.id, actor.memberId));
+  return {
+    email: m?.emailVerifiedAt ? m.email : null,
+    pending:
+      m?.pendingEmail && m.emailTokenExpiresAt && m.emailTokenExpiresAt > now
+        ? m.pendingEmail
+        : null,
+  };
+}
+
+/**
+ * The member gives an address; a link goes to it, and only opening the link makes it theirs. Until
+ * then nothing is sent there, so a mistyped address gets one message and no more.
+ */
+export async function requestEmail(
+  db: Db,
+  actor: Actor,
+  input: { email: string; origin: string; send: Sender; now?: Date },
+): Promise<Contact> {
+  const now = input.now ?? new Date();
+  const m = await myRow(db, actor);
+  const email = input.email.trim();
+  if (email.length > 254 || !EMAIL.test(email))
+    throw new DomainError(
+      "validation_failed",
+      "That doesn’t look like an email address.",
+    );
+  const lib = await loadLibrary(db, actor.libraryId);
+  const token = randomBytes(32).toString("base64url");
+  await db
+    .update(member)
+    .set({
+      pendingEmail: email,
+      emailTokenHash: sha256(token).toString("hex"),
+      emailTokenExpiresAt: new Date(now.getTime() + SIGN_IN.emailLinkMs),
+    })
+    .where(eq(member.id, m.id));
+  try {
+    await input.send({
+      id: crypto.randomUUID(),
+      to: email,
+      subject: `Confirm your email for ${lib.name}`,
+      // After the #, so the token never reaches a server log.
+      text: `Someone, probably you, gave this address to ${lib.name} for their library card.\n\nTo confirm it, open:\n${input.origin}/verify-email#${token}\n\nThe link works for 24 hours. If it wasn’t you, ignore this message: nothing more will be sent.`,
+    });
+  } catch {
+    await db
+      .update(member)
+      .set({
+        pendingEmail: null,
+        emailTokenHash: null,
+        emailTokenExpiresAt: null,
+      })
+      .where(eq(member.id, m.id));
+    throw new DomainError(
+      "invalid_state",
+      "The message couldn’t be sent. Try again in a little while.",
+    );
+  }
+  await audit(db, actor, "member.email_requested", "member", m.id);
+  return contactOf(db, actor, now);
+}
+
+/** No Actor: whoever opens the link has the mailbox. */
+export async function confirmEmail(
+  db: Db,
+  input: { libraryId: string; token: string; now?: Date },
+): Promise<void> {
+  const now = input.now ?? new Date();
+  const [m] = await db
+    .update(member)
+    .set({
+      email: sql`${member.pendingEmail}`,
+      emailVerifiedAt: now,
+      pendingEmail: null,
+      emailTokenHash: null,
+      emailTokenExpiresAt: null,
+    })
+    .where(
+      and(
+        eq(member.libraryId, input.libraryId),
+        eq(member.emailTokenHash, sha256(input.token).toString("hex")),
+        sql`${member.emailTokenExpiresAt} > ${now.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ id: member.id, libraryId: member.libraryId });
+  if (!m)
+    throw new DomainError(
+      "validation_failed",
+      "That link has run out, or was already used. Add your address again from Privacy.",
+    );
+  await db.insert(auditLog).values({
+    libraryId: m.libraryId,
+    actorMemberId: m.id,
+    action: "member.email_confirmed",
+    entity: "member",
+    entityId: m.id,
+    detail: {},
+  });
+}
+
+export async function removeEmail(db: Db, actor: Actor): Promise<Contact> {
+  const m = await myRow(db, actor);
+  await db
+    .update(member)
+    .set({
+      email: null,
+      emailVerifiedAt: null,
+      pendingEmail: null,
+      emailTokenHash: null,
+      emailTokenExpiresAt: null,
+    })
+    .where(eq(member.id, m.id));
+  await audit(db, actor, "member.email_removed", "member", m.id);
+  return { email: null, pending: null };
+}
+
+/**
+ * Forgotten password: a link to the member's confirmed address. It says nothing about whether the
+ * card exists or has an address, and the old password keeps working until the link is used, so
+ * nobody can sign a member out by asking in their name.
+ */
+export async function requestPasswordReset(
+  db: Db,
+  input: {
+    libraryId: string;
+    cardNumber: string;
+    origin: string;
+    send: Sender;
+    now?: Date;
+  },
+): Promise<void> {
+  const now = input.now ?? new Date();
+  const m = await memberByCard(db, input.libraryId, input.cardNumber);
+  if (!m?.userId || !m.email || !m.emailVerifiedAt || m.demoPersona) return;
+  const lib = await loadLibrary(db, m.libraryId);
+  // Never typed, so it can be long.
+  const code = codeOf(24);
+  await db
+    .update(member)
+    .set({
+      setupCodeHash: sha256(normalCode(code)).toString("hex"),
+      setupCodeExpiresAt: new Date(now.getTime() + SIGN_IN.resetLinkMs),
+    })
+    .where(eq(member.id, m.id));
+  await db.insert(auditLog).values({
+    libraryId: m.libraryId,
+    actorMemberId: m.id,
+    action: "member.reset_requested",
+    entity: "member",
+    entityId: m.id,
+    detail: {},
+  });
+  const link = `${input.origin}/sign-in?setup#card=${encodeURIComponent(m.cardNumber)}&code=${code}`;
+  try {
+    await input.send({
+      id: crypto.randomUUID(),
+      to: m.email,
+      subject: `Choose a new password for ${lib.name}`,
+      text: `Someone, probably you, asked for a new password for your ${lib.name} card.\n\nTo choose one, open:\n${link}\n\nThe link works once, for 30 minutes. If it wasn’t you, ignore this message: your password hasn’t changed.`,
+    });
+  } catch {
+    // Said to nobody: the answer is the same whether or not a message went.
+  }
+}
+
+// ---------- Closing an account ----------
+
+/**
+ * Removes a member and what the library keeps about them: holds, settled fines, reading log,
+ * password and sessions. Returned loans stay, linked to nobody. Books still out or fines still open
+ * are refused. A member closes their own; staff close a member's, and only an admin a colleague's.
+ */
+export async function closeAccount(
+  db: Db,
+  actor: Actor,
+  input: { memberId?: string | undefined; now?: Date } = {},
+): Promise<{ closed: true }> {
+  const now = input.now ?? new Date();
+  const memberId = input.memberId ?? actor.memberId;
+  const own = memberId === actor.memberId;
+  if (!own) requireStaff(actor);
+  if (!UUID.test(memberId)) throw new DomainError("not_found");
+  await noRealSignInHere(db, actor.libraryId);
+
+  await inTransaction(db, async (tx) => {
+    const [m] = await tx
+      .select()
+      .from(member)
+      .where(
+        and(eq(member.id, memberId), eq(member.libraryId, actor.libraryId)),
+      )
+      .for("update");
+    if (!m) throw new DomainError("not_found");
+    if (!own && m.role !== "member" && actor.role !== "admin")
+      throw new DomainError(
+        "forbidden",
+        "Only an admin can close a colleague’s account.",
+      );
+    if (m.role === "admin") {
+      const [admins] = await tx
+        .select({ n: count() })
+        .from(member)
+        .where(
+          and(eq(member.libraryId, m.libraryId), eq(member.role, "admin")),
+        );
+      if ((admins?.n ?? 0) <= 1)
+        throw new DomainError(
+          "invalid_state",
+          "This is the library’s only admin. Make someone else an admin first.",
+        );
+    }
+    const [[out], [owed]] = await Promise.all([
+      tx
+        .select({ n: count() })
+        .from(loan)
+        .where(and(eq(loan.memberId, m.id), isNull(loan.returnedAt))),
+      tx
+        .select({ n: count() })
+        .from(fine)
+        .where(and(eq(fine.memberId, m.id), eq(fine.status, "open"))),
+    ]);
+    if ((out?.n ?? 0) > 0)
+      throw new DomainError(
+        "invalid_state",
+        `${out?.n === 1 ? "A book is" : `${out?.n} books are`} still out on this card. Return ${out?.n === 1 ? "it" : "them"} first.`,
+      );
+    if ((owed?.n ?? 0) > 0)
+      throw new DomainError(
+        "invalid_state",
+        "There are open fines on this card. Settle them at the desk first.",
+      );
+    // Each open hold is cancelled properly, so a copy waiting on the shelf goes to the next reader.
+    const open = await tx
+      .select({ id: hold.id })
+      .from(hold)
+      .where(
+        and(
+          eq(hold.memberId, m.id),
+          inArray(hold.status, ["waiting", "ready"]),
+        ),
+      );
+    for (const h of open) await cancelHold(tx, actor, { holdId: h.id, now });
+    await audit(tx, actor, "member.closed", "member", m.id, {
+      by: own ? "member" : "staff",
+      role: m.role,
+    });
+    await tx.delete(member).where(eq(member.id, m.id));
+    if (m.userId) {
+      const [elsewhere] = await tx
+        .select({ id: member.id })
+        .from(member)
+        .where(eq(member.userId, m.userId))
+        .limit(1);
+      // Takes the password and every session with it.
+      if (!elsewhere) await tx.delete(user).where(eq(user.id, m.userId));
+    }
+  });
+  return { closed: true };
+}
+
+/** For a member closing their own account: the password, asked once more. */
+export async function confirmPassword(
+  db: Db,
+  passwords: Passwords,
+  actor: Actor,
+  password: string,
+  now = new Date(),
+): Promise<void> {
+  const m = await myRow(db, actor);
+  const hash = m.userId ? await passwordHashOf(db, m.userId) : null;
+  if (m.lockedUntil && m.lockedUntil > now) throw locked(m.lockedUntil, now);
+  if (!hash || !(await passwords.verify(password, hash))) {
+    await countFailure(db, m.id, now);
+    throw new DomainError("validation_failed", "Your password is wrong.");
+  }
 }
