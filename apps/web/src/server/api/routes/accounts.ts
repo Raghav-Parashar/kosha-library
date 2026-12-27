@@ -252,14 +252,17 @@ export function registerAccounts(app: App) {
       const actor = requireActor(c);
       await guardWrite(c, actor);
       const deps = c.get("deps");
-      await confirmPassword(
+      const proven = await confirmPassword(
         deps.db,
         deps.passwords ?? scrypt,
         actor,
         c.req.valid("json").password,
         deps.now(),
       );
-      return c.json(await removeEmail(deps.db, actor, deps.sendNotice), 200);
+      return c.json(
+        await removeEmail(deps.db, actor, deps.sendNotice, proven),
+        200,
+      );
     },
   );
 
@@ -281,14 +284,17 @@ export function registerAccounts(app: App) {
       const actor = requireActor(c);
       await guardWrite(c, actor);
       const deps = c.get("deps");
-      await confirmPassword(
+      const proven = await confirmPassword(
         deps.db,
         deps.passwords ?? scrypt,
         actor,
         c.req.valid("json").password,
         deps.now(),
       );
-      const r = await closeAccount(deps.db, actor, { now: deps.now() });
+      const r = await closeAccount(deps.db, actor, {
+        proven,
+        now: deps.now(),
+      });
       // The session went with the account; take its cookie away too.
       try {
         const res = await deps.auth.api.signOut({

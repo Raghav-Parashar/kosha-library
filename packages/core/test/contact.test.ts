@@ -1,4 +1,5 @@
 import {
+  account,
   auditLog,
   copy,
   edition,
@@ -198,6 +199,37 @@ describe("a member's email", () => {
       email: null,
       pending: null,
     });
+    // The same stale proof removes no address and closes no account.
+    await expect(removeEmail(t.db, me, send, proven)).rejects.toThrow(
+      /sign-in has changed/,
+    );
+    await expect(closeAccount(t.db, me, { proven, now })).rejects.toThrow(
+      /sign-in has changed/,
+    );
+    // And a password changed while the old one was being checked is not overwritten.
+    const racing: Passwords = {
+      hash: passwords.hash,
+      verify: async (p, h) => {
+        const ok = await passwords.verify(p, h);
+        await t.db
+          .update(account)
+          .set({ password: "hashed:the owner got there first" })
+          .where(eq(account.userId, me.userId));
+        return ok;
+      },
+    };
+    await expect(
+      changePassword(t.db, racing, me, {
+        current: "changed in the same moment",
+        next: "the intruder's choice",
+        now,
+      }),
+    ).rejects.toThrow(/sign-in has changed/);
+    const [kept] = await t.db
+      .select()
+      .from(account)
+      .where(eq(account.userId, me.userId));
+    expect(kept?.password).toBe("hashed:the owner got there first");
     await expect(
       requestEmail(t.db, t.aisha, {
         email: "a@example.org",

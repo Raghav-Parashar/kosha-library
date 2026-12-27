@@ -161,6 +161,24 @@ async function passwordHashOf(db: Db, userId: string) {
   return a?.password ?? null;
 }
 
+const CHANGED = "Your sign-in has changed. Sign in again first.";
+
+/**
+ * Locks the member's row, the one lock everything about their sign-in waits on, and insists the
+ * password that stands is still the one the caller proved a moment ago. A password changed, or a
+ * setup code issued, in between means the proof is stale and nothing is written.
+ */
+async function stillProven(tx: Db, memberId: string, proven: string) {
+  const [row] = await tx
+    .select({ userId: member.userId })
+    .from(member)
+    .where(eq(member.id, memberId))
+    .for("update");
+  const stands = row?.userId ? await passwordHashOf(tx, row.userId) : null;
+  if (!stands || stands !== proven)
+    throw new DomainError("invalid_state", CHANGED);
+}
+
 let decoy: Promise<string> | undefined;
 /** An unknown card costs the same time as a wrong password, so timing doesn't say which it was. */
 async function burn(passwords: Passwords, password: string) {
@@ -580,12 +598,9 @@ export async function changePassword(
   const next = await passwords.hash(input.next);
   const userId = m.userId;
   await inTransaction(db, async (tx) => {
-    // The member's row is the lock everything about their sign-in waits on (see requestEmail).
-    await tx
-      .select({ id: member.id })
-      .from(member)
-      .where(eq(member.id, m.id))
-      .for("update");
+    // The password checked above must still be the one that stands, now that nothing else can
+    // change it: otherwise someone who knew the old one could overwrite a change just made.
+    await stillProven(tx, m.id, hash);
     await tx
       .update(account)
       .set({ password: next, updatedAt: now })
@@ -712,19 +727,17 @@ export async function requestEmail(
   // The token is written under the row's lock, and only while the password the caller has just
   // given still stands: a setup code from the desk, or a changed password, in the same moment wins.
   await inTransaction(db, async (tx) => {
-    const [row] = await tx
-      .select({ userId: member.userId })
-      .from(member)
-      .where(eq(member.id, m.id))
-      .for("update");
-    const stands = row?.userId ? await passwordHashOf(tx, row.userId) : null;
-    // Not just any password: the very one that was checked. If it was changed in the same moment,
-    // whoever knew the old one gets nothing written.
-    if (!stands || (input.proven !== undefined && stands !== input.proven))
-      throw new DomainError(
-        "invalid_state",
-        "Your sign-in has changed. Sign in again first.",
-      );
+    if (input.proven !== undefined) await stillProven(tx, m.id, input.proven);
+    else {
+      // No proof passed: at least a password must stand, so a desk reset in the same moment wins.
+      const [row] = await tx
+        .select({ userId: member.userId })
+        .from(member)
+        .where(eq(member.id, m.id))
+        .for("update");
+      if (!row?.userId || !(await passwordHashOf(tx, row.userId)))
+        throw new DomainError("invalid_state", CHANGED);
+    }
     await tx
       .update(member)
       .set({
@@ -816,8 +829,27 @@ export async function removeEmail(
   db: Db,
   actor: Actor,
   send?: Sender,
+  /** What confirmPassword returned. */
+  proven?: string,
 ): Promise<Contact> {
   const m = await myRow(db, actor);
+  await inTransaction(db, async (tx) => {
+    if (proven !== undefined) await stillProven(tx, m.id, proven);
+    await tx
+      .update(member)
+      .set({
+        email: null,
+        emailVerifiedAt: null,
+        pendingEmail: null,
+        emailTokenHash: null,
+        emailTokenExpiresAt: null,
+        // And any password link already sent there (see confirmEmail).
+        setupCodeHash: null,
+        setupCodeExpiresAt: null,
+      })
+      .where(eq(member.id, m.id));
+    await audit(tx, actor, "member.email_removed", "member", m.id);
+  });
   if (send && m.email && m.emailVerifiedAt) {
     const lib = await loadLibrary(db, actor.libraryId);
     await send({
@@ -827,20 +859,6 @@ export async function removeEmail(
       text: `Someone signed in to your ${lib.name} card removed this email address. No more notices or password links will come here.\n\nIf it wasn’t you, ask at the desk for a new setup code.`,
     }).catch(() => {});
   }
-  await db
-    .update(member)
-    .set({
-      email: null,
-      emailVerifiedAt: null,
-      pendingEmail: null,
-      emailTokenHash: null,
-      emailTokenExpiresAt: null,
-      // And any password link already sent there (see confirmEmail).
-      setupCodeHash: null,
-      setupCodeExpiresAt: null,
-    })
-    .where(eq(member.id, m.id));
-  await audit(db, actor, "member.email_removed", "member", m.id);
   return { email: null, pending: null };
 }
 
@@ -922,7 +940,12 @@ export async function requestPasswordReset(
 export async function closeAccount(
   db: Db,
   actor: Actor,
-  input: { memberId?: string | undefined; now?: Date } = {},
+  input: {
+    memberId?: string | undefined;
+    /** For one's own account: what confirmPassword returned. */
+    proven?: string | undefined;
+    now?: Date;
+  } = {},
 ): Promise<{ closed: true }> {
   const now = input.now ?? new Date();
   // Naming a member is the desk's way, for staff and for someone else. One's own account is closed
@@ -949,6 +972,8 @@ export async function closeAccount(
       )
       .for("update");
     if (!m) throw new DomainError("not_found");
+    if (own && input.proven !== undefined)
+      await stillProven(tx, m.id, input.proven);
     // Compared on the row itself: an id can be written more than one way.
     if (!own && m.id === actor.memberId)
       throw new DomainError(
