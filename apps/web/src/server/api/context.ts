@@ -45,6 +45,8 @@ export interface ApiDeps {
   /** Sends one notice. Absent: notices wait in the outbox. */
   sendNotice?: Sender | undefined;
   now: () => Date;
+  /** Runs work after the response has gone (Next's `after`). Absent: it is awaited. */
+  defer?: ((work: Promise<unknown>) => void) | undefined;
   /** The least a password-link request takes (tests pass 0). */
   resetFloorMs?: number | undefined;
   /** How passwords are hashed. Absent: Better Auth's scrypt (tests pass a quick one). */

@@ -5,6 +5,7 @@ import {
   MemoryAnswerStore,
   providersFromEnv,
 } from "@kosha/ai";
+import { after } from "next/server";
 import { langfuseSink } from "../ai-traces";
 import { UpstashAnswerStore } from "../answer-store";
 import { resendSender } from "../email";
@@ -84,6 +85,8 @@ export function getApiHandler(): Handler {
       cronSecret: config.cronSecret,
       sendNotice: config.email ? resendSender(config.email) : undefined,
       now: () => new Date(),
+      // Keeps the function alive until the work is done, without holding the answer for it.
+      defer: (work) => after(() => work),
       isbnLookup,
       subjectLookup,
       semantic: semanticSearch(discovery, embedderFromEnv(process.env)),

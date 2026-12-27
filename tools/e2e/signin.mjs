@@ -249,7 +249,8 @@ try {
     "the form",
     `!!document.querySelector('.vault-password input[type="email"]')`,
   );
-  await b.type("meera@example.test");
+  await fill("meera@example.test");
+  await b.type(FIRST);
   await b.key("Enter");
   await until(
     "the stamp",

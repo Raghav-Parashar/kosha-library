@@ -340,8 +340,9 @@ async function insertMember(
 }
 
 /**
- * Staff: a new setup code for a member who can't sign in. Their old password and every open session
- * stop working at once, so this also shuts out whoever found a lost card's password.
+ * Staff: a new setup code for a member who can't sign in. Their old password, every open session
+ * and their email address stop working at once, so this also shuts out whoever found a lost card's
+ * password, with no password link left to let them back in.
  */
 export async function issueSetupCode(
   db: Db,
@@ -394,6 +395,13 @@ export async function issueSetupCode(
         setupCodeExpiresAt: expiresAt,
         failedSignIns: 0,
         lockedUntil: null,
+        // Whoever had the card may have pointed its email at themself: the desk's code is now the
+        // only way in, and the member adds their address again.
+        email: null,
+        emailVerifiedAt: null,
+        pendingEmail: null,
+        emailTokenHash: null,
+        emailTokenExpiresAt: null,
       })
       .where(eq(member.id, m.id));
     await audit(tx, actor, "member.setup_code", "member", m.id);
@@ -497,6 +505,10 @@ export async function redeemSetupCode(
         setupCodeExpiresAt: null,
         failedSignIns: 0,
         lockedUntil: null,
+        // An address asked for under the old password is not confirmed under the new one.
+        pendingEmail: null,
+        emailTokenHash: null,
+        emailTokenExpiresAt: null,
       })
       .where(eq(member.id, m.id));
     await tx.insert(auditLog).values({
@@ -574,7 +586,16 @@ export async function changePassword(
       );
     await tx
       .update(member)
-      .set({ failedSignIns: 0, lockedUntil: null })
+      .set({
+        failedSignIns: 0,
+        lockedUntil: null,
+        // Links asked for under the old password die with it.
+        setupCodeHash: null,
+        setupCodeExpiresAt: null,
+        pendingEmail: null,
+        emailTokenHash: null,
+        emailTokenExpiresAt: null,
+      })
       .where(eq(member.id, m.id));
     await audit(tx, actor, "member.password_changed", "member", m.id);
   });
@@ -647,7 +668,9 @@ export async function contactOf(
 
 /**
  * The member gives an address; a link goes to it, and only opening the link makes it theirs. Until
- * then nothing is sent there, so a mistyped address gets one message and no more.
+ * then nothing is sent there, so a mistyped address gets one message and no more. A confirmed
+ * address can receive a password link, so the caller asks for the password first (confirmPassword):
+ * a borrowed session alone must not be able to change it.
  */
 export async function requestEmail(
   db: Db,
@@ -663,6 +686,16 @@ export async function requestEmail(
       "That doesn’t look like an email address.",
     );
   const lib = await loadLibrary(db, actor.libraryId);
+  // Whoever reads the old address hears that a change was asked for, in case it wasn't them.
+  if (m.emailVerifiedAt && m.email && m.email !== email)
+    await input
+      .send({
+        id: crypto.randomUUID(),
+        to: m.email,
+        subject: `A new email address was asked for at ${lib.name}`,
+        text: `Someone signed in to your ${lib.name} card asked to change its email address. This address stays until the new one is confirmed.\n\nIf it wasn’t you, change your password on the Privacy page, or ask at the desk for a new setup code.`,
+      })
+      .catch(() => {});
   const token = randomBytes(32).toString("base64url");
   await db
     .update(member)
@@ -736,8 +769,21 @@ export async function confirmEmail(
   });
 }
 
-export async function removeEmail(db: Db, actor: Actor): Promise<Contact> {
+export async function removeEmail(
+  db: Db,
+  actor: Actor,
+  send?: Sender,
+): Promise<Contact> {
   const m = await myRow(db, actor);
+  if (send && m.email && m.emailVerifiedAt) {
+    const lib = await loadLibrary(db, actor.libraryId);
+    await send({
+      id: crypto.randomUUID(),
+      to: m.email,
+      subject: `Your email address was removed at ${lib.name}`,
+      text: `Someone signed in to your ${lib.name} card removed this email address. No more notices or password links will come here.\n\nIf it wasn’t you, ask at the desk for a new setup code.`,
+    }).catch(() => {});
+  }
   await db
     .update(member)
     .set({
@@ -770,6 +816,12 @@ export async function requestPasswordReset(
   const now = input.now ?? new Date();
   const m = await memberByCard(db, input.libraryId, input.cardNumber);
   if (!m?.userId || !m.email || !m.emailVerifiedAt || m.demoPersona) return;
+  // A code that outlasts any link came from the desk. Nobody asking from outside may replace it.
+  if (
+    m.setupCodeExpiresAt &&
+    m.setupCodeExpiresAt.getTime() > now.getTime() + SIGN_IN.resetLinkMs
+  )
+    return;
   const lib = await loadLibrary(db, m.libraryId);
   // Never typed, so it can be long.
   const code = codeOf(24);
@@ -807,6 +859,7 @@ export async function requestPasswordReset(
  * Removes a member and what the library keeps about them: holds, settled fines, reading log,
  * password and sessions. Returned loans stay, linked to nobody. Books still out or fines still open
  * are refused. A member closes their own; staff close a member's, and only an admin a colleague's.
+ * Staff can't close their own this way: that takes their password, like anyone's.
  */
 export async function closeAccount(
   db: Db,
@@ -814,9 +867,18 @@ export async function closeAccount(
   input: { memberId?: string | undefined; now?: Date } = {},
 ): Promise<{ closed: true }> {
   const now = input.now ?? new Date();
+  // Naming a member is the desk's way, for staff and for someone else. One's own account is closed
+  // with no name, by a caller that has just asked for the password again (confirmPassword).
+  const own = input.memberId === undefined;
+  if (!own) {
+    requireStaff(actor);
+    if (input.memberId === actor.memberId)
+      throw new DomainError(
+        "invalid_state",
+        "Close your own account from Privacy: it asks for your password.",
+      );
+  }
   const memberId = input.memberId ?? actor.memberId;
-  const own = memberId === actor.memberId;
-  if (!own) requireStaff(actor);
   if (!UUID.test(memberId)) throw new DomainError("not_found");
   await noRealSignInHere(db, actor.libraryId);
 

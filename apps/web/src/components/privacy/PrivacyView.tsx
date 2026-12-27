@@ -173,7 +173,7 @@ export function PrivacyView({ data }: { data: PrivacyData }) {
   }
 
   const [contact, setContact] = useState(data.contact);
-  async function saveEmail(email: string | null) {
+  async function saveEmail(email: string | null, password = "") {
     if (busy) return false;
     setBusy("email");
     setAlerts((a) => ({ ...a, email: undefined }));
@@ -184,7 +184,7 @@ export function PrivacyView({ data }: { data: PrivacyData }) {
         : {
             method: "PUT",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ email }),
+            body: JSON.stringify({ email, password }),
           },
     );
     setBusy(null);
@@ -529,10 +529,11 @@ function EmailForm({
 }: {
   busy: boolean;
   has: boolean;
-  onSave: (email: string | null) => Promise<boolean>;
+  onSave: (email: string | null, password?: string) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   if (!open)
     return (
       <div className="vault-confirm">
@@ -561,8 +562,9 @@ function EmailForm({
       className="vault-password"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSave(email).then((ok) => {
+        void onSave(email, password).then((ok) => {
           if (!ok) return;
+          setPassword("");
           setEmail("");
           setOpen(false);
         });
@@ -577,6 +579,16 @@ function EmailForm({
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+      </label>
+      <label>
+        Your password <small>so only you can change where links go</small>
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
           required
         />
       </label>

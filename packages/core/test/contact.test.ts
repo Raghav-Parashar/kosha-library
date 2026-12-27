@@ -14,11 +14,13 @@ import {
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  changePassword,
   closeAccount,
   confirmEmail,
   confirmPassword,
   contactOf,
   createFirstAdmin,
+  issueSetupCode,
   type Passwords,
   redeemSetupCode,
   registerMember,
@@ -145,6 +147,20 @@ describe("a member's email", () => {
     await expect(confirmEmail(t.db, { libraryId, token, now })).rejects.toThrow(
       /run out/,
     );
+    // Asking to change it tells the old address, and the old one stays until the new is confirmed.
+    sent = [];
+    await requestEmail(t.db, me, {
+      email: "new@example.org",
+      origin: ORIGIN,
+      send,
+      now,
+    });
+    expect(sent.map((m) => m.to)).toEqual([
+      "meera@example.org",
+      "new@example.org",
+    ]);
+    expect(sent[0]?.text).not.toContain("new@example.org");
+    expect((await contactOf(t.db, me, now)).email).toBe("meera@example.org");
     expect(await removeEmail(t.db, me)).toEqual({ email: null, pending: null });
   });
 
@@ -264,8 +280,96 @@ describe("a forgotten password", () => {
     expect(await signIn("a wholly new password")).toBeTruthy();
   });
 
+  it("is shut off by the desk: a new setup code removes the address, and no link replaces the code", async () => {
+    const { card, me } = await withEmail("Lost Card", "lost@example.org");
+    // Someone holding the session asks for a new address, and for a link.
+    await requestEmail(t.db, me, {
+      email: "thief@example.org",
+      origin: ORIGIN,
+      send,
+      now,
+    });
+    const pendingToken = tokenIn(sent.at(-1));
+    const desk = await issueSetupCode(t.db, librarian, me.memberId, now);
+    expect(await contactOf(t.db, me, now)).toEqual({
+      email: null,
+      pending: null,
+    });
+    await expect(
+      confirmEmail(t.db, { libraryId, token: pendingToken, now }),
+    ).rejects.toMatchObject({ code: "validation_failed" });
+    sent = [];
+    await requestPasswordReset(t.db, {
+      libraryId,
+      cardNumber: card,
+      origin: ORIGIN,
+      send,
+      now,
+    });
+    expect(sent).toEqual([]);
+    // The desk's code still works.
+    expect(
+      await redeemSetupCode(t.db, passwords, {
+        libraryId,
+        cardNumber: card,
+        code: desk.setupCode,
+        password: "back in my own hands",
+        now,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("a changed password ends a waiting link and an unconfirmed address", async () => {
+    const { card, me } = await withEmail("Careful", "careful@example.org");
+    sent = [];
+    await requestPasswordReset(t.db, {
+      libraryId,
+      cardNumber: card,
+      origin: ORIGIN,
+      send,
+      now,
+    });
+    const q = new URLSearchParams(
+      /sign-in\?setup#(\S+)/.exec(sent[0]?.text ?? "")?.[1],
+    );
+    await requestEmail(t.db, me, {
+      email: "other@example.org",
+      origin: ORIGIN,
+      send,
+      now,
+    });
+    const pendingToken = tokenIn(sent.at(-1));
+    await changePassword(t.db, passwords, me, {
+      current: GOOD,
+      next: "changed by its owner",
+      now,
+    });
+    await expect(
+      redeemSetupCode(t.db, passwords, {
+        libraryId,
+        cardNumber: card,
+        code: q.get("code") as string,
+        password: "an intruder's password",
+        now,
+      }),
+    ).rejects.toMatchObject({ code: "sign_in_failed" });
+    await expect(
+      confirmEmail(t.db, { libraryId, token: pendingToken, now }),
+    ).rejects.toMatchObject({ code: "validation_failed" });
+    // Removing the address tells it.
+    sent = [];
+    await removeEmail(t.db, me, send);
+    expect(sent.map((m) => m.to)).toEqual(["careful@example.org"]);
+  });
+
   it("says and sends nothing for an unknown card or one with no confirmed address", async () => {
     const { card } = await joined("No Email");
+    const asked = () =>
+      t.db
+        .select()
+        .from(auditLog)
+        .where(eq(auditLog.action, "member.reset_requested"));
+    const before = (await asked()).length;
     sent = [];
     for (const cardNumber of [card, "S27-99999", "CL-S-24-0142"])
       await requestPasswordReset(t.db, {
@@ -276,11 +380,7 @@ describe("a forgotten password", () => {
         now,
       });
     expect(sent).toEqual([]);
-    const audits = await t.db
-      .select()
-      .from(auditLog)
-      .where(eq(auditLog.action, "member.reset_requested"));
-    expect(audits).toHaveLength(1);
+    expect(await asked()).toHaveLength(before);
   });
 });
 
@@ -454,6 +554,13 @@ describe("closing an account", () => {
     ).rejects.toMatchObject({ code: "not_found" });
     await expect(closeAccount(t.db, t.aisha)).rejects.toThrow(/demo/);
     await expect(closeAccount(t.db, admin)).rejects.toThrow(/only admin/);
+    // The desk's way never closes the caller's own account: that takes a password.
+    await expect(
+      closeAccount(t.db, a.me, { memberId: a.me.memberId }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      closeAccount(t.db, librarian, { memberId: librarian.memberId }),
+    ).rejects.toThrow(/from Privacy/);
     expect(
       await closeAccount(t.db, librarian, { memberId: b.me.memberId }),
     ).toEqual({ closed: true });

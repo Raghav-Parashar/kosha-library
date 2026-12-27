@@ -255,10 +255,25 @@ describe("email, a forgotten password and closing", () => {
 
   it("confirms an address by its link, which leads back to this library", async () => {
     const m = await member("Email One");
+    // A session alone can't point password links somewhere new.
+    for (const body of [
+      { email: "thief@example.test" },
+      { email: "thief@example.test", password: "not the password" },
+    ])
+      expect(
+        (
+          await h.call("PUT", "/me/email", {
+            cookie: m.cookie,
+            headers: NORTH,
+            body,
+          })
+        ).status,
+      ).toBe(422);
+    expect(sent.some((x) => x.to === "thief@example.test")).toBe(false);
     const put = await h.call("PUT", "/me/email", {
       cookie: m.cookie,
       headers: NORTH,
-      body: { email: "one@example.test" },
+      body: { email: "one@example.test", password: GOOD },
     });
     expect(put.status).toBe(202);
     expect(put.json).toEqual({ email: null, pending: "one@example.test" });
@@ -302,7 +317,7 @@ describe("email, a forgotten password and closing", () => {
     await h.call("PUT", "/me/email", {
       cookie: m.cookie,
       headers: NORTH,
-      body: { email: "two@example.test" },
+      body: { email: "two@example.test", password: GOOD },
     });
     const token = /#(\S+)/.exec(sent.at(-1)?.text ?? "")?.[1];
     await post("/session/email/confirm", { token });
@@ -331,6 +346,46 @@ describe("email, a forgotten password and closing", () => {
       (await post("/session/card", { cardNumber: m.card, password: GOOD }))
         .status,
     ).toBe(401);
+  });
+
+  it("answers before the message goes, where work can be put off", async () => {
+    const put: Promise<unknown>[] = [];
+    let mailed = 0;
+    const m = await apiHarness({
+      defer: (work) => {
+        put.push(work);
+      },
+      sendNotice: async () => {
+        await new Promise((r) => setTimeout(r, 300));
+        mailed++;
+      },
+    });
+    try {
+      const { member: row, user: users } = await import("@kosha/db");
+      const { eq: is } = await import("drizzle-orm");
+      // Give one of the seeded members what a registered one has: a user and a confirmed address.
+      await m.db
+        .insert(users)
+        .values({ id: "u-reset", name: "R", email: "u-reset@card.invalid" });
+      await m.db
+        .update(row)
+        .set({
+          userId: "u-reset",
+          email: "x@example.test",
+          emailVerifiedAt: new Date(),
+        })
+        .where(is(row.cardNumber, "CL-S-24-0200"));
+      const r = await m.call("POST", "/session/reset", {
+        body: { cardNumber: "CL-S-24-0200" },
+      });
+      expect(r.status).toBe(202);
+      // Answered while the message is still on its way.
+      expect([put.length, mailed]).toEqual([1, 0]);
+      await put[0];
+      expect(mailed).toBe(1);
+    } finally {
+      await m.close();
+    }
   });
 
   it("limits how many messages one card can ask for", async () => {
@@ -401,6 +456,22 @@ describe("email, a forgotten password and closing", () => {
       admin.cookie,
     );
     expect(r.json).toEqual({ closed: true });
+    // Nobody closes their own account by the desk's route, which asks for no password.
+    expect(
+      (await post(`/desk/members/${other.id}/close`, undefined, other.cookie))
+        .status,
+    ).toBe(403);
+    const self = await h.call("GET", "/session", {
+      cookie: admin.cookie,
+      headers: NORTH,
+    });
+    const own = await post(
+      `/desk/members/${self.json.member.id}/close`,
+      undefined,
+      admin.cookie,
+    );
+    expect(own.status).toBe(409);
+    expect(own.json.detail).toMatch(/from Privacy/);
     const me = await post("/me/close", { password: GOOD }, admin.cookie);
     expect(me.status).toBe(409);
     expect(me.json.detail).toMatch(/only admin/);

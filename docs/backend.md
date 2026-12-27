@@ -190,7 +190,7 @@ Errors are RFC 9457 `application/problem+json` with a stable `code`, for example
 | POST | `/me/password` | signed in | Body `{ current, next }` |
 | POST | `/session/reset` | anyone | Body `{ cardNumber }`. Mails a password link if the card has a confirmed address; always 202 |
 | POST | `/session/email/confirm` | anyone | Body `{ token }` from the confirmation link |
-| GET, PUT, DELETE | `/me/email` | signed in | Your address. PUT `{ email }` sends the link |
+| GET, PUT, DELETE | `/me/email` | signed in | Your address. PUT `{ email, password }` sends the link |
 | POST | `/me/close` | signed in | Body `{ password }`. Closes your account |
 | POST | `/desk/members/{id}/close` | staff | Closes a member's account |
 | POST | `/desk/members` | staff | Registers a member; answers with the setup code, once |
@@ -344,13 +344,13 @@ The demo library has its two personas and nothing else. Every other library uses
 
 1. Staff register a member on the Members page. The answer shows a card number and a one-time setup code, once. Only its hash is stored, and it lasts 7 days.
 2. The member opens Sign in, "First time here", and chooses a password with the code. Staff never see it. Passwords are hashed with Better Auth's scrypt in its `account` table.
-3. A forgotten password or a lost card: staff issue a new setup code. The old password and every open session end at that moment.
+3. A forgotten password or a lost card: staff issue a new setup code. The old password, every open session and the card's email address end at that moment, so no password link can let an intruder back in; the member adds their address again.
 
 - **Passwords** are 10 to 128 characters, with no rules about symbols; a few obvious ones and the card number are refused. Members change theirs on the Privacy page, which signs out their other devices.
 - **Wrong tries.** A wrong card and a wrong password get the same answer. Five wrong tries in a row lock the card for 15 minutes, and sign-in allows 10 tries a minute per address. Anyone who knows a card number can therefore lock it for a while; they can't get in.
 - **Who may do what.** Librarians register members. Only an admin registers staff or gives staff a new setup code: a librarian holding an admin's code would be an admin.
-- **Email.** A member adds an address on the Privacy page. A link goes to it, and only pressing the button on the page it opens makes the address theirs; until then nothing else is sent there. Hold-ready and overdue notices then go to it. Staff see that a member has an address, never the address. Needs `RESEND_API_KEY` and `KOSHA_EMAIL_FROM`; without them the page says the library doesn't send email.
-- **Forgotten password.** With email on, Sign in offers "Forgot your password?". It sends a link, good once for 30 minutes, to the card's confirmed address. The answer is the same for any card, takes the same time, and the old password keeps working until the link is used, so nobody can lock a member out by asking in their name. One card can ask for four messages an hour. Tokens ride after the `#` of a link, so they reach no server log.
+- **Email.** A member adds an address on the Privacy page, with their password: a confirmed address can receive a password link, so a borrowed session alone must not be able to change it. Asking to change it tells the old address. A link goes to it, and only pressing the button on the page it opens makes the address theirs; until then nothing else is sent there. Hold-ready and overdue notices then go to it. Staff see that a member has an address, never the address. Needs `RESEND_API_KEY` and `KOSHA_EMAIL_FROM`; without them the page says the library doesn't send email.
+- **Forgotten password.** With email on, Sign in offers "Forgot your password?". It sends a link, good once for 30 minutes, to the card's confirmed address. The answer is the same for any card and leaves before the message is sent, and the old password keeps working until the link is used, so nobody can lock a member out by asking in their name. One card can ask for four messages an hour. Tokens ride after the `#` of a link, so they reach no server log.
 - **Closing an account.** A member closes their own on the Privacy page, with their password; staff close a member's on the Members page, and only an admin a colleague's. It is refused while books are out or fines are open, and for a library's only admin. Open holds are cancelled, so a book waiting on the shelf goes to the next reader. The member, their settled fines, reading log, password and sessions are deleted; returned loans stay, linked to nobody; the audit log keeps the event without the name.
 
 `pnpm e2e:signin` runs all of this in Chrome on throwaway databases, by keyboard, at 1440px and 390px. Its messages go to a file on the same machine (`tools/e2e/mail-sink.mjs`), never to a mail service.

@@ -101,7 +101,7 @@ function mailer(c: Context<AppEnv>) {
   return send;
 }
 
-/** The same wait whether or not a message went, so the clock gives nothing away. */
+/** The same wait whether or not the card is known, so the clock gives nothing away. */
 const atLeast = async <T>(ms: number, work: Promise<T>): Promise<T> =>
   (await Promise.all([work, new Promise((r) => setTimeout(r, ms))]))[0];
 
@@ -129,13 +129,16 @@ export function registerAccounts(app: App) {
         `${c.get("libraryId")}:${normalCard(cardNumber)}`,
       );
       const deps = c.get("deps");
+      // The message itself goes after the answer has left, where there is a way to do that: how
+      // long a mail service takes must not say whether this card has an address.
+      const later = deps.defer;
       await atLeast(
-        deps.resetFloorMs ?? 700,
+        deps.resetFloorMs ?? 400,
         requestPasswordReset(deps.db, {
           libraryId: c.get("libraryId"),
           cardNumber,
           origin: ownOrigin(c),
-          send,
+          send: later ? async (m) => later(send(m).catch(() => {})) : send,
           now: deps.now(),
         }),
       );
@@ -193,9 +196,13 @@ export function registerAccounts(app: App) {
       path: "/me/email",
       tags: ["Session"],
       summary:
-        "Give an email address. A link goes to it; it counts once the link is opened.",
+        "Give an email address, with your password. A link goes to it; it counts once the link is opened.",
       security,
-      request: { body: body(z.object({ email: z.string().max(254) })) },
+      request: {
+        body: body(
+          z.object({ email: z.string().max(254), password: Password }),
+        ),
+      },
       responses: {
         202: json(Contact, "A link is on its way"),
         ...problemResponses(401, 409, 422, 429),
@@ -206,11 +213,21 @@ export function registerAccounts(app: App) {
       const send = mailer(c);
       await guardWrite(c, actor);
       await rateLimit(c, "mail", actor.memberId);
-      const r = await requestEmail(c.get("deps").db, actor, {
-        email: c.req.valid("json").email,
+      const deps = c.get("deps");
+      const { email, password } = c.req.valid("json");
+      // A confirmed address can receive a password link: a session alone must not change it.
+      await confirmPassword(
+        deps.db,
+        deps.passwords ?? scrypt,
+        actor,
+        password,
+        deps.now(),
+      );
+      const r = await requestEmail(deps.db, actor, {
+        email,
         origin: ownOrigin(c),
         send,
-        now: c.get("deps").now(),
+        now: deps.now(),
       });
       return c.json(r, 202);
     },
@@ -231,7 +248,10 @@ export function registerAccounts(app: App) {
     async (c) => {
       const actor = requireActor(c);
       await guardWrite(c, actor);
-      return c.json(await removeEmail(c.get("deps").db, actor), 200);
+      return c.json(
+        await removeEmail(c.get("deps").db, actor, c.get("deps").sendNotice),
+        200,
+      );
     },
   );
 
