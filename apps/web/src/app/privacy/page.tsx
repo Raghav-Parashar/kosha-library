@@ -39,5 +39,13 @@ async function PrivacyContent() {
     );
   const s = await privacyStatus(me.services.db, me.actor);
   const name = me.member.displayName;
-  return <PrivacyView data={{ firstName: name.split(" ")[0] ?? name, ...s }} />;
+  return (
+    <PrivacyView
+      data={{
+        firstName: name.split(" ")[0] ?? name,
+        ...s,
+        hasPassword: !me.member.demoPersona,
+      }}
+    />
+  );
 }

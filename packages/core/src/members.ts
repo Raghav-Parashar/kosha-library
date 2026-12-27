@@ -2,6 +2,7 @@
 // A member's reading history is never shown here; the ledger says only whether they keep it.
 import { copy, edition, fine, hold, loan, member } from "@kosha/db";
 import { and, asc, count, eq, inArray, isNull, sql, sum } from "drizzle-orm";
+import { signInState } from "./accounts";
 import { type Actor, requireStaff } from "./actor";
 import type { AgeBand } from "./ages";
 import { type Db, loadLibrary } from "./context";
@@ -85,6 +86,11 @@ export interface Ledger {
   memberType: string;
   /** Which books their account sees. */
   ageBand: AgeBand;
+  /** How they can sign in. `codeExpires` is an ISO instant while a setup code is waiting. */
+  signIn: {
+    state: "demo" | "password" | "code" | "none";
+    codeExpires: string | null;
+  };
   /** Whether the member keeps reading history. The history itself is theirs alone. */
   keepsHistory: boolean;
   loans: {
@@ -148,12 +154,17 @@ export async function memberLedger(
       .from(fine)
       .where(and(eq(fine.memberId, m.id), eq(fine.status, "open"))),
   ]);
+  const signIn = await signInState(db, m, now);
   return {
     id: m.id,
     displayName: m.displayName,
     cardNumber: m.cardNumber,
     memberType: m.memberType,
     ageBand: m.ageBand,
+    signIn: {
+      state: signIn.state,
+      codeExpires: signIn.codeExpires?.toISOString() ?? null,
+    },
     keepsHistory: m.historyOptIn,
     loans: loans.map((l) => ({
       title: l.title,

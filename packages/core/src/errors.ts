@@ -16,7 +16,9 @@ export type DomainErrorCode =
   | "hold_limit_reached"
   | "invalid_state"
   | "idempotency_key_reused"
-  | "action_not_pending";
+  | "action_not_pending"
+  | "sign_in_failed"
+  | "sign_in_locked";
 
 const TITLES: Record<DomainErrorCode, string> = {
   not_found: "Not found",
@@ -38,6 +40,8 @@ const TITLES: Record<DomainErrorCode, string> = {
   idempotency_key_reused:
     "Idempotency key already used for a different request",
   action_not_pending: "This suggestion is no longer open",
+  sign_in_failed: "That didn’t match",
+  sign_in_locked: "Too many tries",
 };
 
 /** A refusal from the domain rules. The API maps `code` to an HTTP status and a problem+json body. */

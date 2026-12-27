@@ -1,5 +1,6 @@
 // Better Auth: server-side sessions in HttpOnly cookies (no tokens in localStorage), plus a
-// server-only demo persona sign-in that needs no password. Server-only.
+// server-only sign-ins for demo personas (no password) and for members whose card number and
+// password core has already checked. Server-only.
 import { account, session, user, verification } from "@kosha/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -33,6 +34,26 @@ function demoPersonas() {
           return ctx.json({ sessionId: created.id, userId: found.id });
         },
       ),
+      /** After core has checked a card number and password (core/accounts.ts). */
+      signInMember: createAuthEndpoint.serverOnly(
+        { method: "POST", body: z.object({ userId: z.string().min(1) }) },
+        async (ctx) => {
+          const found = await ctx.context.internalAdapter.findUserById(
+            ctx.body.userId,
+          );
+          if (!found)
+            throw new APIError("NOT_FOUND", { message: "Unknown member" });
+          const created = await ctx.context.internalAdapter.createSession(
+            found.id,
+          );
+          if (!created)
+            throw new APIError("INTERNAL_SERVER_ERROR", {
+              message: "No session",
+            });
+          await setSessionCookie(ctx, { session: created, user: found });
+          return ctx.json({ sessionId: created.id, userId: found.id });
+        },
+      ),
     },
   } as const;
 }
@@ -57,7 +78,8 @@ export function createAuth(o: AuthOptions) {
       provider: "pg",
       schema: { user, session, account, verification },
     }),
-    // No passwords in this phase: people enter through demo personas.
+    // Better Auth's own email sign-in stays off: members sign in by card number (core/accounts.ts),
+    // and demo personas by name.
     emailAndPassword: { enabled: false },
     session: {
       expiresIn: 60 * 60 * 24 * 7,

@@ -185,6 +185,11 @@ Errors are RFC 9457 `application/problem+json` with a stable `code`, for example
 | GET | `/reports/kpis` | staff | Labelled `isDemo` |
 | GET | `/reports/buy-next?limit=` | staff | Ranked by holds per copy |
 | GET | `/reports/not-found-searches?days=&limit=` | staff | |
+| POST | `/session/card` | anyone | Body `{ cardNumber, password }`. Sets the session cookie |
+| POST | `/session/setup` | anyone | Body `{ cardNumber, code, password }`: spends a setup code, sets the password, signs in |
+| POST | `/me/password` | signed in | Body `{ current, next }` |
+| POST | `/desk/members` | staff | Registers a member; answers with the setup code, once |
+| POST | `/desk/members/{id}/setup-code` | staff | A new setup code; ends the old password and sessions |
 | POST | `/ai/chat` | signed in | Body `{ message, history?, mode? }`. Streams server-sent events (see "AI librarian"). `mode: "template"` skips the models |
 | POST | `/ai/actions/{id}/confirm` | owner | Runs the pending hold or renewal with the session's actor; `Idempotency-Key` accepted |
 | POST | `/ai/actions/{id}/cancel` | owner | "Not now": cancels the pending proposal |
@@ -326,7 +331,22 @@ A failed step leaves a screenshot in `test-results/e2e`.
 
 Every table names its library, and the address a request came to picks which one (`apps/web/src/server/library.ts`). That choice gives no rights: a session counts only in a library its user is a member of, so Ravi's cookie means nothing at another library's address. Recent answers and borrowed-together scores never cross over. The cover belongs to the demo, so another library's front door is its shelves (`/walk`).
 
-`pnpm library:add` makes one. **What is missing is real sign-in:** only the demo personas can enter, so a second library has public rooms but no working desk.
+`pnpm library:add --slug=north --name="North Library" --admin="Asha Rao"` makes one and prints its first admin's card number and setup code.
+
+## Signing in
+
+The demo library has its two personas and nothing else. Every other library uses a card number and a password (`packages/core/src/accounts.ts`, `/sign-in`):
+
+1. Staff register a member on the Members page. The answer shows a card number and a one-time setup code, once. Only its hash is stored, and it lasts 7 days.
+2. The member opens Sign in, "First time here", and chooses a password with the code. Staff never see it. Passwords are hashed with Better Auth's scrypt in its `account` table.
+3. A forgotten password or a lost card: staff issue a new setup code. The old password and every open session end at that moment.
+
+- **Passwords** are 10 to 128 characters, with no rules about symbols; a few obvious ones and the card number are refused. Members change theirs on the Privacy page, which signs out their other devices.
+- **Wrong tries.** A wrong card and a wrong password get the same answer. Five wrong tries in a row lock the card for 15 minutes, and sign-in allows 10 tries a minute per address. Anyone who knows a card number can therefore lock it for a while; they can't get in.
+- **Who may do what.** Librarians register members. Only an admin registers staff or gives staff a new setup code: a librarian holding an admin's code would be an admin.
+- **Not there yet:** members have no email address, so a reset means a visit to the desk and notices reach nobody; and there is no way to close an account.
+
+`pnpm e2e:signin` runs all of this in Chrome on throwaway databases, by keyboard, at 1440px and 390px.
 
 ## Security headers
 

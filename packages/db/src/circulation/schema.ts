@@ -94,6 +94,12 @@ export const member = pgTable(
     endpaperSeed: integer("endpaper_seed").notNull().default(0),
     /** Set only on the demo personas ("aisha", "ravi"). */
     demoPersona: text("demo_persona"),
+    /** SHA-256 of a one-time code from the desk, with which the member sets a password. */
+    setupCodeHash: text("setup_code_hash"),
+    setupCodeExpiresAt: instant("setup_code_expires_at"),
+    /** Wrong passwords or codes in a row; at the limit the card is locked for a while. */
+    failedSignIns: integer("failed_sign_ins").notNull().default(0),
+    lockedUntil: instant("locked_until"),
     createdAt: createdAt(),
   },
   (t) => [

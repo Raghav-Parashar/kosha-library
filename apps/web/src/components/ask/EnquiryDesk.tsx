@@ -579,8 +579,10 @@ export function EnquiryDesk({
           </p>
         ) : needsSignIn && !demoSignIn ? (
           <p className="m-0 text-[16px] text-ink">
-            The librarian answers this library’s members only. Anyone can search
-            the drawer.
+            <Link href="/sign-in" className="font-semibold text-teal underline">
+              Sign in
+            </Link>{" "}
+            to ask Kosha. Searching the drawer works without signing in.
           </p>
         ) : needsSignIn ? (
           <p className="m-0 text-[16px] text-ink">

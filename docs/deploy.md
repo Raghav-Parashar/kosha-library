@@ -56,7 +56,7 @@ pnpm deploy:check https://your-site.vercel.app
 
 Preview deployments have no database unless you give the Preview environment its own variables. Don't point them at the production databases: previews share them with every visitor.
 
-**The nightly reset wipes the demo library's loans, holds and fines.** For a real library, remove the `demo-reset` line from `vercel.json` and leave `KOSHA_DEMO_MODE` unset. **It would have nobody to sign in, though:** the two demo personas are the only way in so far (see [build-plan.md](build-plan.md)).
+**The nightly reset wipes the demo library's loans, holds and fines.** For a real library, remove the `demo-reset` line from `vercel.json` and leave `KOSHA_DEMO_MODE` unset. Add your own library as below: the demo library itself takes no registrations.
 
 Vercel's free plan runs a job at any minute within its hour. The reset is set for 19:35 UTC, so it always lands after midnight in India and the demo's "today" is right.
 
@@ -65,10 +65,12 @@ Vercel's free plan runs a job at any minute within its hour. The reset is set fo
 One deployment can serve several, each at its own address:
 
 ```bash
-DATABASE_URL_CIRCULATION='<direct>' pnpm library:add --slug=north --name="North Campus Library"
+DATABASE_URL_CIRCULATION='<direct>' pnpm library:add --slug=north --name="North Campus Library" --admin="Asha Rao"
 ```
 
-Then point `north.example.org` at the site, set `KOSHA_LIBRARY_HOSTS=north.example.org=north` and redeploy (it is read while building). The new library starts empty, with starter loan rules. Its public rooms work, but nobody can sign in to it yet, so its books have to be put in the database directly.
+It prints the first admin's card number and a one-time setup code. Keep that line: the code is not stored, and it lasts 7 days.
+
+Then point `north.example.org` at the site, set `KOSHA_LIBRARY_HOSTS=north.example.org=north` and redeploy (it is read while building). The new library starts empty, with starter loan rules. The admin opens `north.example.org/sign-in?setup`, chooses a password, registers staff and members on the Members page, and catalogues books by ISBN or MARC file. [How sign-in works](backend.md#signing-in).
 
 ## Docker
 

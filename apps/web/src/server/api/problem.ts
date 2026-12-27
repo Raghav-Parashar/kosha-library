@@ -21,6 +21,8 @@ const STATUS: Partial<Record<DomainErrorCode, number>> = {
   unauthenticated: 401,
   validation_failed: 422,
   idempotency_key_reused: 422,
+  sign_in_failed: 401,
+  sign_in_locked: 429,
 };
 
 /** An API-level refusal that becomes a problem+json response. */

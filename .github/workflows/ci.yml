@@ -43,6 +43,8 @@ jobs:
       - run: pnpm db:up
       - run: pnpm build
       - run: pnpm e2e
+      # Real sign-in in a second library; it builds the app again, knowing that library's address.
+      - run: pnpm e2e:signin
 
   image:
     runs-on: ubuntu-latest

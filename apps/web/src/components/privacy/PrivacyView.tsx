@@ -1,6 +1,12 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { NETWORK_FAILURE } from "@/components/paper/renew";
 import { Stamp } from "@/components/paper/Stamp";
 import { playEnter, prefersReducedMotion } from "@/design/animate";
@@ -11,9 +17,11 @@ export interface PrivacyData {
   historyOptIn: boolean;
   loggedReads: number;
   linkedReturns: number;
+  /** False for the demo readers, who have none. */
+  hasPassword: boolean;
 }
 
-type Envelope = "history" | "export" | "delete";
+type Envelope = "history" | "export" | "delete" | "password";
 
 async function call(
   url: string,
@@ -140,6 +148,25 @@ export function PrivacyView({ data }: { data: PrivacyData }) {
     );
   }
 
+  async function changePassword(current: string, next: string) {
+    if (busy) return false;
+    setBusy("password");
+    setAlerts((a) => ({ ...a, password: undefined }));
+    const r = await call("/api/v1/me/password", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ current, next }),
+    });
+    setBusy(null);
+    if (!r.ok) {
+      fail("password", r.error);
+      return false;
+    }
+    setStamps((s) => ({ ...s, password: "CHANGED" }));
+    setSaid("Password changed. Your other devices are signed out.");
+    return true;
+  }
+
   const nothingToDelete = state.loggedReads === 0 && state.linkedReturns === 0;
 
   return (
@@ -238,8 +265,96 @@ export function PrivacyView({ data }: { data: PrivacyData }) {
             </button>
           )}
         </EnvelopeCard>
+        {data.hasPassword && (
+          <EnvelopeCard
+            title="Password"
+            line="Known only to you"
+            stamp={stamps.password}
+            alert={alerts.password}
+          >
+            <PasswordForm
+              busy={busy === "password"}
+              onChange={changePassword}
+            />
+          </EnvelopeCard>
+        )}
       </ul>
     </div>
+  );
+}
+
+function PasswordForm({
+  busy,
+  onChange,
+}: {
+  busy: boolean;
+  onChange: (current: string, next: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [show, setShow] = useState(false);
+  if (!open)
+    return (
+      <button type="button" className="vault-btn" onClick={() => setOpen(true)}>
+        Change
+      </button>
+    );
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!(await onChange(current, next))) return;
+    setCurrent("");
+    setNext("");
+    setOpen(false);
+  }
+  return (
+    <form className="vault-password" onSubmit={(e) => void submit(e)}>
+      <label>
+        Current password
+        <input
+          // biome-ignore lint/a11y/noAutofocus: the member has just asked for this form
+          autoFocus
+          type={show ? "text" : "password"}
+          autoComplete="current-password"
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+          required
+        />
+      </label>
+      <label>
+        New password{" "}
+        <small>at least 10 characters; your other devices are signed out</small>
+        <input
+          type={show ? "text" : "password"}
+          autoComplete="new-password"
+          minLength={10}
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+          required
+        />
+      </label>
+      <label className="vault-show">
+        <input
+          type="checkbox"
+          checked={show}
+          onChange={(e) => setShow(e.target.checked)}
+        />
+        Show passwords
+      </label>
+      <div className="vault-confirm">
+        <button type="submit" className="vault-btn" aria-disabled={busy}>
+          {busy ? "Changing…" : "Change password"}
+        </button>
+        <button
+          type="button"
+          className="vault-btn"
+          data-tone="quiet"
+          onClick={() => setOpen(false)}
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 

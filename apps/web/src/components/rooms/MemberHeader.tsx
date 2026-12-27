@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { KoshaLockup } from "@/components/brand/KoshaMark";
 import { CommandPalette } from "@/components/chrome/CommandPalette";
+import { AccountControl } from "./AccountControl";
 import { LibraryName } from "./LibraryName";
 import { ScrollCurrentIntoView } from "./ScrollCurrentIntoView";
-import { SignOutButton } from "./SignOutButton";
 
 export const HEADER_H = 57;
 
@@ -95,7 +95,7 @@ export function MemberHeader({
             </span>
           )}
           <CommandPalette />
-          <SignOutButton />
+          <AccountControl />
         </div>
       </div>
     </header>

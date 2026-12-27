@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { bookHref } from "@/components/book/href";
+import { ListField } from "@/components/drafts/ListField";
 import { SubjectNotes } from "@/components/drafts/SubjectNotes";
 import { LOOKED_UP, mainEntry, post } from "@/components/drafts/shared";
 import { Stamp } from "@/components/paper/Stamp";
@@ -476,7 +477,6 @@ function ScanSheet({
     onAside();
   }
 
-  const authors = f.authors.join(", ");
   const head = LOOKED_UP[draft.source]
     ? `Draft ready${draft.lookupMs !== null ? ` · ${(draft.lookupMs / 1000).toFixed(1)} s` : ""} · ${LOOKED_UP[draft.source]}`
     : draft.source === "marc"
@@ -608,21 +608,28 @@ function ScanSheet({
                   required
                 />
               </label>
-              <label>
-                Authors <small>separate with commas</small>
-                <input
-                  value={authors}
-                  onChange={(e) =>
-                    set(
-                      "authors",
-                      e.target.value
-                        .split(",")
-                        .map((a) => a.trim())
-                        .filter(Boolean),
-                    )
-                  }
-                />
-              </label>
+              <ListField
+                label={
+                  <>
+                    Authors <small>separate with commas</small>
+                  </>
+                }
+                values={f.authors}
+                separator=","
+                max={6}
+                onChange={(v) => set("authors", v)}
+              />
+              <ListField
+                label={
+                  <>
+                    Subjects <small>separate with semicolons</small>
+                  </>
+                }
+                values={f.subjects}
+                separator=";"
+                max={8}
+                onChange={(v) => set("subjects", v)}
+              />
               <div className="pscan-row">
                 <label>
                   Class{" "}

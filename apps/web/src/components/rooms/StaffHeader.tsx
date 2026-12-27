@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { KoshaLockup } from "@/components/brand/KoshaMark";
 import { CommandPalette } from "@/components/chrome/CommandPalette";
+import { AccountControl } from "./AccountControl";
 import { LibraryName } from "./LibraryName";
 import { HEADER_H } from "./MemberHeader";
 import { ScrollCurrentIntoView } from "./ScrollCurrentIntoView";
-import { SignOutButton } from "./SignOutButton";
 
 /**
  * Librarian chrome: the staff rooms behind the desk. Only rooms that exist are linked; the rest
@@ -115,7 +115,7 @@ export function StaffHeader({
         <ScrollCurrentIntoView selector=".staff-nav" />
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           <CommandPalette staff />
-          <SignOutButton />
+          <AccountControl />
         </div>
       </div>
     </header>

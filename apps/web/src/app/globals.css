@@ -4569,3 +4569,208 @@ html.no-grain body::before {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* Sign in: one card on the enquiry desk. */
+.signin form {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.signin label {
+  display: grid;
+  gap: 4px;
+  font: 600 13px var(--font-sans);
+  color: #3b3630;
+}
+.signin input[type="text"],
+.signin input[type="password"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid rgba(28, 26, 23, 0.35);
+  border-radius: 7px;
+  background: #fffdf7;
+  font: 16px var(--font-mono);
+  color: #1c1a17;
+}
+.signin input::placeholder {
+  color: #7a7267;
+}
+.signin :is(input, button, a):focus-visible {
+  outline: 2px solid #123f3d;
+  outline-offset: 2px;
+}
+.signin .signin-show {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 400;
+  font-size: 14px;
+}
+.signin-show input {
+  width: 18px;
+  height: 18px;
+  accent-color: #123f3d;
+}
+.signin-hint {
+  margin: 0;
+  font: 14px / 1.5 var(--font-sans);
+  color: #5c554b;
+}
+.signin-error {
+  margin: 0;
+  font: 600 14px / 1.45 var(--font-sans);
+  color: var(--cloth-madder);
+}
+.signin-go {
+  min-height: 46px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--cloth-teal);
+  font: 600 15px var(--font-sans);
+  color: #f3ebdd;
+  cursor: pointer;
+}
+.signin-go[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+.signin .notice-links > button {
+  cursor: pointer;
+  text-align: left;
+}
+
+/* The register: a new member, and how each one signs in. */
+.register-note {
+  margin: 18px 0 0;
+  font: 13.5px / 1.5 var(--font-sans);
+  color: rgba(243, 234, 215, 0.8);
+}
+.register-new-open {
+  margin-top: 14px;
+}
+.register-new {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(243, 234, 215, 0.25);
+}
+.register-new h2 {
+  margin: 0;
+  font: 400 22px var(--font-display);
+  color: #f3ead7;
+}
+.register-new label {
+  display: grid;
+  gap: 4px;
+  font: 13px var(--font-sans);
+  color: rgba(243, 234, 215, 0.85);
+}
+.register-new small {
+  color: rgba(243, 234, 215, 0.7);
+}
+.register-new-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.register-new :is(input, select) {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(243, 234, 215, 0.35);
+  border-radius: 8px;
+  background: #2a2019;
+  font: 15px var(--font-sans);
+  color: #f3ead7;
+}
+.register-new :is(input, select):focus-visible,
+.ledger-btn:focus-visible {
+  outline: 2px solid var(--gilt);
+  outline-offset: 2px;
+}
+.register-new-error {
+  margin: 0;
+  font: 14px var(--font-sans);
+  color: #f0a59f;
+}
+.register-btn[aria-disabled="true"],
+.ledger-btn[aria-disabled="true"] {
+  opacity: 0.6;
+}
+/* One ruled line each, so the ledger's rules stay under its words. */
+.ledger-btn {
+  height: 26px;
+  margin: 2px 0;
+  padding: 0 10px;
+  border: 1.5px solid rgba(28, 26, 23, 0.45);
+  border-radius: 6px;
+  background: transparent;
+  font: 600 13px / 1 var(--font-sans);
+  color: #1c1a17;
+  cursor: pointer;
+  vertical-align: top;
+}
+.ledger-btn[data-tone="danger"] {
+  border-color: var(--cloth-madder);
+  color: var(--cloth-madder);
+}
+.ledger-btn:focus-visible {
+  outline-color: #123f3d;
+}
+.register-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 8px;
+}
+.register-ask > span {
+  color: var(--cloth-madder);
+}
+.register-code {
+  display: block;
+  font-family: var(--font-mono);
+}
+.register-code b {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* The vault: changing a password. */
+.vault-password {
+  display: grid;
+  gap: 10px;
+  max-width: 360px;
+}
+.vault-password label {
+  display: grid;
+  gap: 4px;
+  font: 600 13px var(--font-sans);
+  color: #3a4447;
+}
+.vault-password small {
+  font-weight: 400;
+  color: #56615f;
+}
+.vault-password input:not([type="checkbox"]) {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(29, 36, 39, 0.4);
+  border-radius: 7px;
+  background: #fff;
+  font: 15px var(--font-mono);
+  color: #1d2427;
+}
+.vault-password input:focus-visible {
+  outline: 2px solid #2b3438;
+  outline-offset: 2px;
+}
+.vault-password .vault-show {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-weight: 400;
+}

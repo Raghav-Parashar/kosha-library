@@ -23,7 +23,7 @@ import { clearLibraryCache, clientIp, rateLimit } from "../guards";
 import { ProblemError } from "../problem";
 import { problemResponses, SessionInfo } from "../schemas";
 
-async function sessionInfo(c: Context<AppEnv>) {
+export async function sessionInfo(c: Context<AppEnv>) {
   const actor = c.get("actor");
   if (!actor) return { signedIn: false, member: null };
   const [m] = await c
@@ -84,7 +84,7 @@ async function refreshTogether(deps: ApiDeps, libraryId: string) {
 }
 
 /** Copies Set-Cookie headers from a Better Auth response onto ours. */
-function forwardCookies(c: Context<AppEnv>, res: Response) {
+export function forwardCookies(c: Context<AppEnv>, res: Response) {
   for (const cookie of res.headers.getSetCookie())
     c.header("set-cookie", cookie, { append: true });
 }

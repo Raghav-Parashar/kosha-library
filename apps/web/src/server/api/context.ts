@@ -1,6 +1,13 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { AnswerStore, CircuitBreaker, ProviderEntry } from "@kosha/ai";
-import type { Actor, Db, IsbnLookup, Sender, SubjectLookup } from "@kosha/core";
+import type {
+  Actor,
+  Db,
+  IsbnLookup,
+  Passwords,
+  Sender,
+  SubjectLookup,
+} from "@kosha/core";
 import type { DiscoveryDb } from "@kosha/db";
 import type { TraceSink } from "../ai-traces";
 import type { Auth } from "../auth";
@@ -38,6 +45,8 @@ export interface ApiDeps {
   /** Sends one notice. Absent: notices wait in the outbox. */
   sendNotice?: Sender | undefined;
   now: () => Date;
+  /** How passwords are hashed. Absent: Better Auth's scrypt (tests pass a quick one). */
+  passwords?: Passwords | undefined;
   /** ISBN lookup for catalogue drafts (see server/isbn-lookup.ts). Absent: nothing is found. */
   isbnLookup?: IsbnLookup;
   /** Authorised subject headings (see server/subject-lookup.ts). Absent: subjects file as given. */

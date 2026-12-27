@@ -3,6 +3,7 @@
 import type { Ledger, RegisterCard } from "@kosha/core";
 import {
   type CSSProperties,
+  type FormEvent,
   useEffect,
   useMemo,
   useRef,
@@ -19,6 +20,42 @@ import { useRuledAlign } from "@/design/ruled";
 export interface RegisterData {
   cards: RegisterCard[];
   first: Ledger | null;
+  /** False in the demo library: its members are fixed, and it has no passwords. */
+  canRegister: boolean;
+  /** Only an admin registers staff. */
+  admin: boolean;
+}
+
+/** A setup code just made. It lives in this page's memory only: leave the page and it is gone. */
+interface Issued {
+  cardNumber: string;
+  setupCode: string;
+  expiresAt: string;
+}
+
+async function send<T>(
+  url: string,
+  body?: unknown,
+): Promise<{ ok: true; body: T } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      ...(body
+        ? {
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {}),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json) return { ok: true, body: json as T };
+    return {
+      ok: false,
+      error: json?.detail ?? json?.title ?? NETWORK_FAILURE,
+    };
+  } catch {
+    return { ok: false, error: NETWORK_FAILURE };
+  }
 }
 
 const rupees = (paise: number) => `₹${Math.round(paise / 100)}`;
@@ -38,19 +75,21 @@ export function RegisterView({ data }: { data: RegisterData }) {
   );
   const [error, setError] = useState<string | null>(null);
   const [flipping, setFlipping] = useState(false);
+  const [all, setAll] = useState(data.cards);
+  const [issued, setIssued] = useState<Record<string, Issued>>({});
   const top = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLDivElement>(null);
 
   const cards = useMemo(() => {
     const s = q.trim().toLowerCase();
     return s
-      ? data.cards.filter(
+      ? all.filter(
           (c) =>
             c.displayName.toLowerCase().includes(s) ||
             c.cardNumber.toLowerCase().includes(s),
         )
-      : data.cards;
-  }, [q, data.cards]);
+      : all;
+  }, [q, all]);
   const n = cards.length;
   const current = n ? cards[((at % n) + n) % n] : undefined;
 
@@ -194,10 +233,48 @@ export function RegisterView({ data }: { data: RegisterData }) {
             Next member
           </button>
         </div>
+        {data.canRegister ? (
+          <NewMember
+            admin={data.admin}
+            onRegistered={(card, code) => {
+              const next = [...all, card].sort(
+                (a, b) =>
+                  a.displayName.localeCompare(b.displayName) ||
+                  a.cardNumber.localeCompare(b.cardNumber),
+              );
+              setAll(next);
+              setQ("");
+              setAt(next.findIndex((c) => c.id === card.id));
+              setIssued((i) => ({ ...i, [card.id]: code }));
+            }}
+          />
+        ) : (
+          <p className="register-note">
+            The demo library’s members are fixed. In a library of your own, you
+            register members here and hand each a setup code.
+          </p>
+        )}
       </div>
 
       <LedgerPage
         ledger={ledger}
+        canIssue={data.canRegister}
+        issued={current ? issued[current.id] : undefined}
+        onIssued={(id, code) => {
+          setIssued((i) => ({ ...i, [id]: code }));
+          setLedgers((l) => {
+            const was = l[id];
+            return was
+              ? {
+                  ...l,
+                  [id]: {
+                    ...was,
+                    signIn: { state: "code", codeExpires: code.expiresAt },
+                  },
+                }
+              : l;
+          });
+        }}
         loading={!!current && !ledger && !error}
         error={error}
         onAgeBand={(id, ageBand) =>
@@ -215,11 +292,17 @@ function LedgerPage({
   ledger,
   loading,
   error,
+  canIssue,
+  issued,
+  onIssued,
   onAgeBand,
 }: {
   ledger: Ledger | undefined;
   loading: boolean;
   error: string | null;
+  canIssue: boolean;
+  issued: Issued | undefined;
+  onIssued: (memberId: string, code: Issued) => void;
   onAgeBand: (memberId: string, ageBand: Ledger["ageBand"]) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -285,6 +368,14 @@ function LedgerPage({
               ? "kept, and shown only to the member"
               : "not kept (the member chose not to)"}
           </div>
+          <div className="register-ledger-h">sign-in</div>
+          <SignInLines
+            key={ledger.id}
+            ledger={ledger}
+            canIssue={canIssue}
+            issued={issued}
+            onIssued={(code) => onIssued(ledger.id, code)}
+          />
           <div className="register-ledger-h">shelves</div>
           <AgeBandField
             key={ledger.id}
@@ -298,5 +389,277 @@ function LedgerPage({
         </>
       )}
     </section>
+  );
+}
+
+const HOW: Record<Ledger["signIn"]["state"], string> = {
+  demo: "a demo reader, who enters from the cover",
+  password: "has a password",
+  code: "a setup code is waiting",
+  none: "can’t sign in yet",
+};
+
+/** How the member gets in, and a new setup code when they can't. Each row is one ruled line. */
+function SignInLines({
+  ledger,
+  canIssue,
+  issued,
+  onIssued,
+}: {
+  ledger: Ledger;
+  canIssue: boolean;
+  issued: Issued | undefined;
+  onIssued: (code: Issued) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { state, codeExpires } = ledger.signIn;
+
+  async function issue() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const r = await send<{ setupCode: string; expiresAt: string }>(
+      `/api/v1/desk/members/${ledger.id}/setup-code`,
+    );
+    setBusy(false);
+    setAsking(false);
+    if (r.ok) onIssued({ cardNumber: ledger.cardNumber, ...r.body });
+    else setError(r.error);
+  }
+
+  return (
+    <>
+      <div className="register-quiet">
+        {HOW[state]}
+        {state === "code" && codeExpires
+          ? `, good until ${dayMonth(codeExpires.slice(0, 10))}`
+          : ""}
+      </div>
+      {issued && (
+        <output className="register-code">
+          Card <b>{issued.cardNumber}</b> · setup code <b>{issued.setupCode}</b>
+        </output>
+      )}
+      {issued && (
+        <div className="register-quiet">
+          Hand it over now: it is shown only this once. They choose their
+          password at Sign in, under “First time here”.
+        </div>
+      )}
+      {canIssue &&
+        state !== "demo" &&
+        (asking ? (
+          <div className="register-ask">
+            <span>This ends their password and signs them out. Go on?</span>
+            <button
+              type="button"
+              className="ledger-btn"
+              data-tone="danger"
+              aria-disabled={busy}
+              onClick={() => void issue()}
+            >
+              Yes, new code
+            </button>
+            <button
+              type="button"
+              className="ledger-btn"
+              onClick={() => setAsking(false)}
+            >
+              Keep it
+            </button>
+          </div>
+        ) : (
+          <div>
+            <button
+              type="button"
+              className="ledger-btn"
+              aria-disabled={busy}
+              onClick={() =>
+                state === "password" ? setAsking(true) : void issue()
+              }
+            >
+              New setup code
+            </button>
+          </div>
+        ))}
+      {error && (
+        <div role="alert" className="register-warn">
+          {error}
+        </div>
+      )}
+    </>
+  );
+}
+
+const TYPES = [
+  ["student", "Student"],
+  ["faculty", "Faculty"],
+  ["staff", "Staff"],
+] as const;
+const ROLES = [
+  ["member", "Member"],
+  ["librarian", "Librarian"],
+  ["admin", "Admin"],
+] as const;
+
+/** Register a member at the desk. The answer carries their card number and a one-time setup code. */
+function NewMember({
+  admin,
+  onRegistered,
+}: {
+  admin: boolean;
+  onRegistered: (card: RegisterCard, code: Issued) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [type, setType] = useState<(typeof TYPES)[number][0]>("student");
+  const [band, setBand] = useState<Ledger["ageBand"]>("adult");
+  const [role, setRole] = useState<(typeof ROLES)[number][0]>("member");
+  const [cardNumber, setCardNumber] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const r = await send<{
+      member: {
+        id: string;
+        displayName: string;
+        cardNumber: string;
+        memberType: string;
+        role: string;
+      };
+      setupCode: string;
+      expiresAt: string;
+    }>("/api/v1/desk/members", {
+      displayName: name,
+      memberType: type,
+      ageBand: band,
+      ...(admin ? { role } : {}),
+      ...(cardNumber.trim() ? { cardNumber: cardNumber.trim() } : {}),
+    });
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    const { member, setupCode, expiresAt } = r.body;
+    onRegistered(
+      {
+        ...member,
+        since: new Date().toISOString().slice(0, 10),
+        activeLoans: 0,
+        overdueLoans: 0,
+        openHolds: 0,
+      },
+      { cardNumber: member.cardNumber, setupCode, expiresAt },
+    );
+    setName("");
+    setCardNumber("");
+    setOpen(false);
+  }
+
+  if (!open)
+    return (
+      <button
+        type="button"
+        className="register-btn register-new-open"
+        onClick={() => setOpen(true)}
+      >
+        Register a member
+      </button>
+    );
+  return (
+    <form className="register-new" onSubmit={(e) => void submit(e)}>
+      <h2>Register a member</h2>
+      <label>
+        Name
+        <input
+          // biome-ignore lint/a11y/noAutofocus: the librarian has just asked for this form
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="off"
+          maxLength={80}
+          required
+        />
+      </label>
+      <div className="register-new-row">
+        <label>
+          Type
+          <select
+            value={type}
+            onChange={(e) => setType(e.target.value as typeof type)}
+          >
+            {TYPES.map(([v, text]) => (
+              <option key={v} value={v}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Reads as
+          <select
+            value={band}
+            onChange={(e) => setBand(e.target.value as typeof band)}
+          >
+            {READS_AS.map(([v, text]) => (
+              <option key={v} value={v}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {admin && (
+        <label>
+          Role
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value as typeof role)}
+          >
+            {ROLES.map(([v, text]) => (
+              <option key={v} value={v}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Card number <small>leave empty for a new one</small>
+        <input
+          value={cardNumber}
+          onChange={(e) => setCardNumber(e.target.value)}
+          autoComplete="off"
+          maxLength={24}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="register-new-error">
+          {error}
+        </p>
+      )}
+      <div className="register-nav">
+        <button
+          type="submit"
+          className="register-btn"
+          data-tone="gilt"
+          aria-disabled={busy}
+        >
+          {busy ? "Registering…" : "Register"}
+        </button>
+        <button
+          type="button"
+          className="register-btn"
+          onClick={() => setOpen(false)}
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }

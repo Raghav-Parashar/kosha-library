@@ -16,6 +16,7 @@ import { prefersReducedMotion } from "@/design/animate";
 import { MOTION } from "@/design/motion";
 import { useRuledAlign } from "@/design/ruled";
 import type { DraftsData } from "@/server/drafts";
+import { ListField } from "./ListField";
 import { MarcFiles } from "./MarcFiles";
 import { SubjectNotes } from "./SubjectNotes";
 import { LOOKED_UP, mainEntry, post } from "./shared";
@@ -51,6 +52,9 @@ export function DraftsView({ data }: { data: DraftsData }) {
   const [said, setSaid] = useState("");
   const isbn = useRef<HTMLInputElement>(null);
   const current = drafts.find((d) => d.id === at) ?? null;
+  // False for the first render, which must match what the server sent.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => setLoaded(true), []);
 
   async function scan(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -173,6 +177,7 @@ export function DraftsView({ data }: { data: DraftsData }) {
         <DraftCard
           key={current.id}
           draft={current}
+          arrivedLater={loaded}
           onFiled={(f) => {
             setFiled(f);
             setDrafts((all) => all.filter((d) => d.id !== current.id));
@@ -199,10 +204,13 @@ export function DraftsView({ data }: { data: DraftsData }) {
 
 function DraftCard({
   draft,
+  arrivedLater,
   onFiled,
   onDiscarded,
 }: {
   draft: Draft;
+  /** Drafted on this page; false for one already waiting when the page was sent. */
+  arrivedLater: boolean;
   onFiled: (f: Filed) => void;
   onDiscarded: () => void;
 }) {
@@ -224,11 +232,14 @@ function DraftCard({
 
   // Enter: the main entry and title type themselves onto the card (a count in state, so React
   // keeps owning the text; edits during the typing just show in full).
+  // A card sent with the page starts untyped on the server and in the browser alike, so the two
+  // agree; one that prefers no motion is then shown whole.
   const [typedN, setTypedN] = useState(() =>
-    typeof window === "undefined" || prefersReducedMotion()
-      ? Number.POSITIVE_INFINITY
-      : 0,
+    arrivedLater && prefersReducedMotion() ? Number.POSITIVE_INFINITY : 0,
   );
+  useEffect(() => {
+    if (prefersReducedMotion()) setTypedN(Number.POSITIVE_INFINITY);
+  }, []);
   const typing = typedN !== Number.POSITIVE_INFINITY;
   useEffect(() => {
     if (!typing) return;
@@ -404,21 +415,28 @@ function DraftCard({
               required
             />
           </label>
-          <label>
-            Authors <small>separate with commas</small>
-            <input
-              value={authorsText}
-              onChange={(e) =>
-                set(
-                  "authors",
-                  e.target.value
-                    .split(",")
-                    .map((a) => a.trim())
-                    .filter(Boolean),
-                )
-              }
-            />
-          </label>
+          <ListField
+            label={
+              <>
+                Authors <small>separate with commas</small>
+              </>
+            }
+            values={f.authors}
+            separator=","
+            max={6}
+            onChange={(v) => set("authors", v)}
+          />
+          <ListField
+            label={
+              <>
+                Subjects <small>separate with semicolons</small>
+              </>
+            }
+            values={f.subjects}
+            separator=";"
+            max={8}
+            onChange={(v) => set("subjects", v)}
+          />
           <div className="drafts-row">
             <label>
               Publisher

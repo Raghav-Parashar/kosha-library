@@ -53,7 +53,13 @@ export function BookActions({
 
   // Only the demo library has readers to enter as.
   if (!data.signedIn && !data.demoSignIn)
-    return <p className="book-note">Ask at the desk to place a hold.</p>;
+    return (
+      <p className="book-note">
+        <Link href="/sign-in" className="underline underline-offset-2">
+          Sign in to place a hold
+        </Link>
+      </p>
+    );
   if (!data.signedIn)
     return (
       <p className="book-note">

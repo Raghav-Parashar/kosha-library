@@ -10,7 +10,8 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 - Repeated questions to the librarian answered without a model call, kept apart by library and age band.
 - Error reports to Sentry and librarian traces to Langfuse, off until their keys are set.
 - Borrowed-together suggestions, from pairs at least three readers share. The demo has none.
-- Several libraries on one deployment, each at its own address.
+- Several libraries on one deployment, each at its own address, with real sign-in: a card number and a password the member chooses with a one-time code from the desk.
+- A draft's subjects can be edited before filing.
 - `pnpm deploy:check`, which tests a deployed site from outside.
 - ISBN drafts from Open Library, then the Library of Congress. Filing a draft puts its subjects under their Library of Congress headings.
 - Security headers, error and offline pages, install on a phone.
@@ -31,8 +32,9 @@ What the [system spec](superpowers/specs/2026-12-09-kosha-library-design.md) ask
 
 ## Still to build
 
-1. **Real sign-in.** The spec has only the two demo personas, so nobody else can enter, and a second library has no working desk. It needs a decision first: links by email, passwords, or a college's own sign-in.
-2. **Editing a draft's subjects** before filing.
+1. **Email addresses for members.** A registered member has none, so hold-ready and overdue notices reach nobody yet, and a forgotten password means a visit to the desk.
+2. **Closing an account.** Staff can lock someone out with a new setup code, but not remove a member.
+3. **A cover for a library of your own.** The cover and its two personas belong to the demo; another library's front door is its shelves.
 
 ## Limits of the age filter
 

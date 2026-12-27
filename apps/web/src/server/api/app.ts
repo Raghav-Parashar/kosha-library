@@ -8,6 +8,7 @@ import {
   problemFrom,
   problemResponse,
 } from "./problem";
+import { registerAccounts } from "./routes/accounts";
 import { registerAi } from "./routes/ai";
 import { registerCatalog } from "./routes/catalog";
 import { registerCirculation } from "./routes/circulation";
@@ -78,6 +79,7 @@ export function createApi(deps: ApiDeps): App {
   });
 
   registerSystem(app);
+  registerAccounts(app);
   registerCatalog(app);
   registerCirculation(app);
   registerDesk(app);

@@ -7,6 +7,7 @@ import { RegisterView } from "@/components/members/RegisterView";
 import { HEADER_H } from "@/components/rooms/MemberHeader";
 import { Room } from "@/components/rooms/Room";
 import { StaffHeader } from "@/components/rooms/StaffHeader";
+import { visitedLibraryCard } from "@/server/library";
 import { currentMember } from "@/server/session";
 
 export const metadata: Metadata = { title: "Members" };
@@ -56,5 +57,15 @@ async function MembersContent() {
   const db = me.services.db;
   const cards = await memberRegister(db, me.actor);
   const first = cards[0] ? await memberLedger(db, me.actor, cards[0].id) : null;
-  return <RegisterView data={{ cards, first }} />;
+  const lib = await visitedLibraryCard();
+  return (
+    <RegisterView
+      data={{
+        cards,
+        first,
+        canRegister: lib ? !lib.isDemo : false,
+        admin: me.actor.role === "admin",
+      }}
+    />
+  );
 }
