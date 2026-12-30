@@ -21,7 +21,7 @@ finish() {
   rm -f "$mail"
   drop
   # CI throws the build away; a laptop wants the ordinary one back.
-  if [ -z "${CI:-}" ]; then (unset KOSHA_LIBRARY_HOSTS; pnpm -s build >/dev/null 2>&1) || echo "Run pnpm build again."; fi
+  if [ -z "${CI:-}" ]; then (unset KOSHA_LIBRARY_HOSTS BETTER_AUTH_URL; pnpm -s build >/dev/null 2>&1) || echo "Run pnpm build again."; fi
 }
 mail="$(mktemp)"
 drop

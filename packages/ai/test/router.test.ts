@@ -41,6 +41,25 @@ describe("routeMessage", () => {
       "Mr Penumbra's 24-Hour Bookstore",
     ],
     ["Do you have Mrs. Dalloway?", "find", "Mrs Dalloway"],
+    ["what fines do I owe?", "my_fines", ""],
+    ["do I have any late fees", "my_fines", ""],
+    ["when is the library open tomorrow?", "opening", "tomorrow"],
+    ["Are you open on Sunday?", "opening", "sunday"],
+    ["library timings", "opening", ""],
+    ["how many books can I borrow", "rules", ""],
+    ["how long can I keep a book?", "rules", ""],
+    ["how much is the fine for a late book?", "rules", ""],
+    ["show my holds", "my_holds", ""],
+    ["is anything ready for me", "my_holds", ""],
+    ["where can I find Godaan?", "availability", "Godaan"],
+    ["python books", "find", "python"],
+    ["recommend a hindi novel", "recommend", "hindi"],
+    // Titles that sound like questions about the library stay titles.
+    ["Is A Fine Balance available?", "availability", "Fine Balance"],
+    ["Do you have Open?", "find", "Open"],
+    ["The Midnight Library", "find", "The Midnight Library"],
+    ["Hold Me Tight", "hold", "Tight"],
+    ["my hold on Dune", "hold", "Dune"],
   ] as const)("%s → %s (%s)", (message, intent, query) => {
     expect(routeMessage(message)).toEqual({ intent, query });
   });

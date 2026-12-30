@@ -39,6 +39,41 @@ describe("search", () => {
     expect(await titles(q)).toContain(title);
   });
 
+  it("finds books by subject and language when titles match little", async () => {
+    // Its subjects say Python programming; its title only says Python.
+    expect((await titles("python programming"))[0]).toBe("Python Crash Course");
+    expect(await titles("hindi")).toEqual(
+      expect.arrayContaining(["Godaan", "Nirmala"]),
+    );
+    const all = await titles("python programming");
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("logs a subject match as found, and keeps to the page asked for", async () => {
+    const q = "python programming beginners";
+    const r = await searchCatalog(t.db, {
+      libraryId: lib(),
+      age: "adult",
+      q,
+      limit: 1,
+    });
+    expect(r.items).toHaveLength(1);
+    const [row] = await t.db
+      .select()
+      .from(searchLog)
+      .where(eq(searchLog.query, q));
+    expect(row?.resultCount).toBeGreaterThan(0);
+  });
+
+  it("never shows a young reader an unmarked book by its subject", async () => {
+    const r = await searchCatalog(t.db, {
+      libraryId: lib(),
+      age: "child",
+      q: "python programming",
+    });
+    expect(r.items.map((i) => i.title)).not.toContain("Python Crash Course");
+  });
+
   it("ranks the exact title first", async () => {
     expect((await titles("the guide"))[0]).toBe("The Guide");
   });

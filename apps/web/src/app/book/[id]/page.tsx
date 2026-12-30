@@ -4,8 +4,21 @@ import { BookContent } from "@/components/book/BookContent";
 import { SpreadSkeleton } from "@/components/book/SpreadSkeleton";
 import { HEADER_H, MemberHeader } from "@/components/rooms/MemberHeader";
 import { Room } from "@/components/rooms/Room";
+import { SHARED } from "@/design/sharing";
+import { bookTitle } from "@/server/book-title";
 
-export const metadata: Metadata = { title: "Book" };
+export async function generateMetadata({
+  params,
+}: PageProps<"/book/[id]">): Promise<Metadata> {
+  const book = await bookTitle((await params).id);
+  if (!book) return { title: "Book" };
+  const description = `${book.title} by ${book.authorLine}: see its copies and place a hold.`;
+  return {
+    title: book.title,
+    description,
+    openGraph: { ...SHARED, title: book.title, description },
+  };
+}
 
 /**
  * The Book page (पुस्तक): the open book on the table. The shell prerenders; the book and the

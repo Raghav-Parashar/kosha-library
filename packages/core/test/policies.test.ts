@@ -1,7 +1,7 @@
 // Policies and calendar: the rules as they stand; closing a day changes only future due dates.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addDays } from "../src/dates";
-import { policyBoard, setClosedDay } from "../src/policies";
+import { policyBoard, readerRules, setClosedDay } from "../src/policies";
 import { demoNow, seededDb } from "./helpers";
 
 let t: Awaited<ReturnType<typeof seededDb>>;
@@ -10,6 +10,18 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await t.close?.();
+});
+
+describe("reader rules", () => {
+  it("gives a member their own card's rules and only the closed days ahead", async () => {
+    const r = await readerRules(t.db, t.aisha, demoNow());
+    const board = await policyBoard(t.db, t.ravi, demoNow());
+    expect(r.rules).toEqual(
+      board.policies.find((p) => p.memberType === "student"),
+    );
+    expect(r.closed.length).toBeGreaterThan(0);
+    expect(r.closed.every((c) => c.day >= r.today)).toBe(true);
+  });
 });
 
 describe("policy board", () => {

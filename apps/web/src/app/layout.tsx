@@ -3,12 +3,20 @@ import type { CSSProperties } from "react";
 import { PageChrome } from "@/components/chrome/PageChrome";
 import { fontVariables } from "@/design/fonts";
 import { motionCssVars } from "@/design/motion";
+import { SHARED } from "@/design/sharing";
+import { readConfig } from "@/server/config";
 import "./globals.css";
 
+const DESCRIPTION =
+  "A library you can feel: search, borrow and ask, in a library that opens like a book.";
+
 export const metadata: Metadata = {
+  // Shared links need whole addresses. Read while building; Vercel supplies the site's own.
+  metadataBase: new URL(readConfig().baseURL),
   title: { default: "Kosha Library", template: "%s · Kosha Library" },
-  description:
-    "A library you can feel: search, borrow and ask, in a library that opens like a book.",
+  description: DESCRIPTION,
+  openGraph: { ...SHARED, title: "Kosha Library", description: DESCRIPTION },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

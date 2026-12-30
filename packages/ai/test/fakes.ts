@@ -1,6 +1,7 @@
 import type {
   BookCard,
   LibrarianTools,
+  LibraryFacts,
   LoanLine,
   Proposal,
 } from "../src/types";
@@ -39,6 +40,27 @@ export const LOANS: LoanLine[] = [
   { ref: "L1", dueDate: "2026-12-10", overdue: false, card: GODAAN },
   { ref: "L2", dueDate: "2026-12-13", overdue: false, card: CLEAN },
 ];
+
+/** Thursday 24 December; closed from Friday to Sunday, and again on 1 January. */
+export const FACTS: LibraryFacts = {
+  today: "2026-12-24",
+  closed: [
+    { day: "2026-12-25", reason: "Christmas" },
+    { day: "2026-12-26", reason: "Winter break" },
+    { day: "2026-12-27", reason: "Winter break" },
+    { day: "2027-01-01", reason: "New Year" },
+  ],
+  rules: {
+    loanDays: 14,
+    maxLoans: 4,
+    maxRenewals: 2,
+    maxHolds: 5,
+    holdShelfDays: 3,
+    finePerDayPaise: 200,
+    graceDays: 1,
+    fineCapPaise: 10000,
+  },
+};
 
 export function fakeTools(over: Partial<LibrarianTools> = {}) {
   const calls: string[] = [];
@@ -84,6 +106,38 @@ export function fakeTools(over: Partial<LibrarianTools> = {}) {
     async myLoans() {
       calls.push("loans");
       return LOANS;
+    },
+    async myHolds() {
+      calls.push("holds");
+      return [
+        {
+          card: ROBOT,
+          ready: true,
+          position: null,
+          until: "2026-12-12",
+          shelf: "H-2",
+          wait: null,
+        },
+        {
+          card: KLARA,
+          ready: false,
+          position: 3,
+          until: null,
+          shelf: null,
+          wait: { lowDays: 9, highDays: 16, isDemo: true },
+        },
+      ];
+    },
+    async myFines() {
+      calls.push("fines");
+      return [
+        { title: "Godaan", paise: 3600 },
+        { title: "Emma", paise: 250 },
+      ];
+    },
+    async libraryFacts() {
+      calls.push("facts");
+      return FACTS;
     },
     async proposeHold(workId) {
       calls.push(`hold:${workId}`);

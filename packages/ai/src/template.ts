@@ -1,7 +1,13 @@
 // The fixed-wording answer (spec §3): the same tools and cards as a model answer, no model.
 // Every figure comes from a tool; waits are always "about", and demo waits say so.
 import type { Route } from "./router";
-import type { BookCard, HoldRefusal, LibrarianTools, Proposal } from "./types";
+import type {
+  BookCard,
+  HoldRefusal,
+  LibrarianTools,
+  LibraryFacts,
+  Proposal,
+} from "./types";
 
 export interface TemplateResult {
   text: string;
@@ -40,7 +46,18 @@ async function find(
   lead: string,
 ): Promise<TemplateResult> {
   const hits = await tools.searchCatalog(route.query, 8);
-  if (hits.length === 0) return notFound(route.query);
+  const [top] = hits;
+  if (!top) return notFound(route.query);
+  // Only the book they named: a near match's author would be the wrong answer.
+  if (
+    route.author &&
+    top.title.toLowerCase().includes(route.query.toLowerCase())
+  )
+    return {
+      text: `${token(top)} is by ${top.authorLine}.`,
+      cards: [top],
+      proposals: [],
+    };
   const named = hits.slice(0, 3).map(token).join(", ");
   const onShelf = hits.find((h) => h.availability.available > 0);
   const tail = onShelf
@@ -153,6 +170,103 @@ async function myLoans(tools: LibrarianTools): Promise<TemplateResult> {
   };
 }
 
+const WEEKDAYS =
+  "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split(" ");
+const utc = (day: string) => new Date(`${day}T00:00:00Z`);
+const addDay = (day: string, n: number) =>
+  new Date(utc(day).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+const longDay = (day: string) =>
+  `${WEEKDAYS[utc(day).getUTCDay()]} ${formatDay(day)}`;
+const rupees = (paise: number) =>
+  `₹${paise % 100 === 0 ? paise / 100 : (paise / 100).toFixed(2)}`;
+const only = (text: string, cards: BookCard[] = []): TemplateResult => ({
+  text,
+  cards,
+  proposals: [],
+});
+
+/** The day asked about: today, tomorrow, or the next one with that name (today counts). */
+function dayAsked(query: string, today: string): string {
+  if (query === "tomorrow") return addDay(today, 1);
+  const wanted = WEEKDAYS.findIndex((d) => d.toLowerCase() === query);
+  if (wanted === -1) return today;
+  return addDay(today, (wanted - utc(today).getUTCDay() + 7) % 7);
+}
+
+function opening(query: string, { today, closed }: LibraryFacts) {
+  const reasons = new Map(closed.map((c) => [c.day, c.reason]));
+  const day = dayAsked(query, today);
+  const name =
+    day === today
+      ? "today"
+      : query === "tomorrow"
+        ? `tomorrow, ${longDay(day)}`
+        : `on ${longDay(day)}`;
+  const hours = "I don’t have its hours; the desk can tell you those.";
+  const reason = reasons.get(day);
+  if (reason === undefined) {
+    const next = closed.find((c) => c.day > day);
+    const ahead = next
+      ? ` The next closed day is ${longDay(next.day)} (${next.reason}).`
+      : "";
+    return only(`The library is open ${name}.${ahead} ${hours}`);
+  }
+  let back = day;
+  while (reasons.has(back)) back = addDay(back, 1);
+  return only(
+    `The library is closed ${name} (${reason}). It opens again on ${longDay(back)}. ${hours}`,
+  );
+}
+
+function rules({ rules: r }: LibraryFacts) {
+  const renewals =
+    r.maxRenewals === 0
+      ? "Loans can’t be renewed."
+      : `You can renew each one ${r.maxRenewals === 1 ? "once" : `${r.maxRenewals} times`}, if no one is waiting.`;
+  const fines =
+    r.finePerDayPaise === 0
+      ? "There are no late fines."
+      : `Late books cost ${rupees(r.finePerDayPaise)} a day${r.graceDays > 0 ? ` after ${plural(r.graceDays, "day’s", "days’")} grace` : ""}, up to ${rupees(r.fineCapPaise)} a book.`;
+  return only(
+    `With your card you can borrow ${plural(r.maxLoans, "book", "books")} at a time, for ${plural(r.loanDays, "day", "days")}. ${renewals} You can have ${plural(r.maxHolds, "hold", "holds")} open, and a ready book waits ${plural(r.holdShelfDays, "day", "days")} for you. ${fines}`,
+  );
+}
+
+async function myFines(tools: LibrarianTools): Promise<TemplateResult> {
+  const fines = await tools.myFines();
+  if (fines.length === 0) return only("You owe nothing. No fines are open.");
+  const total = fines.reduce((n, f) => n + f.paise, 0);
+  const each = fines
+    .slice(0, 5)
+    .map((f) => `${rupees(f.paise)} for ${f.title}`)
+    .join(", ");
+  const more = fines.length > 5 ? `, and ${fines.length - 5} more` : "";
+  return only(
+    `You owe ${rupees(total)}: ${each}${more}. You can pay at the desk.`,
+  );
+}
+
+async function myHolds(tools: LibrarianTools): Promise<TemplateResult> {
+  // What can be collected now comes first.
+  const holds = [...(await tools.myHolds())].sort(
+    (a, b) => Number(b.ready) - Number(a.ready),
+  );
+  if (holds.length === 0) return only("You have no holds open.");
+  const lines = holds.map((h) => {
+    if (h.ready)
+      return `${token(h.card)} is ready${h.shelf ? ` on shelf ${h.shelf}` : ""}${h.until ? `, kept until ${formatDay(h.until)}` : ""}.`;
+    const place = h.position ? `number ${h.position} in the queue` : "waiting";
+    const wait = h.wait
+      ? `, about ${h.wait.lowDays}–${h.wait.highDays} days (${h.wait.isDemo ? "demo estimate" : "estimate"})`
+      : "";
+    return `For ${token(h.card)} you are ${place}${wait}.`;
+  });
+  return only(
+    `You have ${plural(holds.length, "hold", "holds")}. ${lines.join(" ")}`,
+    holds.map((h) => h.card),
+  );
+}
+
 /** A query that names no book ("it", "that one", "my books"): never looked up as a title. */
 const GENERIC =
   /^(my|it|them|this|that|these|those|one|ones|the|books?|loans?|everything|all|\s)*$/i;
@@ -236,9 +350,17 @@ export async function templateAnswer(
       return myLoans(tools);
     case "renew":
       return renew(route, tools);
+    case "my_fines":
+      return myFines(tools);
+    case "my_holds":
+      return myHolds(tools);
+    case "opening":
+      return opening(route.query, await tools.libraryFacts());
+    case "rules":
+      return rules(await tools.libraryFacts());
     default:
       return {
-        text: "Ask me for a book by title, author or subject, about what you have out, or to hold or renew a book.",
+        text: "Ask me for a book by title, author or subject, about your loans, holds and fines, or when the library is open. I can also fill in a slip to hold or renew a book.",
         cards: [],
         proposals: [],
       };

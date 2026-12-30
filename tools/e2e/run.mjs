@@ -185,6 +185,84 @@ const librarian = async ({
   say(true, "the camera scanner starts");
 };
 
+/** What a shared link shows, what a browser tab says, and the librarian's answers from records. */
+const links = async ({
+  viewport,
+  reduced,
+  key,
+  type,
+  png,
+  say,
+  until,
+  go,
+  evaluate,
+}) => {
+  await viewport(1440, 900);
+  await reduced(true);
+  await go("/");
+  const image = await evaluate(
+    `document.querySelector('meta[property="og:image"]')?.content ?? ''`,
+  );
+  // The address is the one the site was built for, so only its path is fetched here.
+  const loads = await evaluate(
+    `fetch(new URL(${q(image)}, location.href).pathname).then(r => r.ok && r.headers.get('content-type').startsWith('image/'))`,
+  );
+  say(/^https?:/.test(image) && loads, "a shared link has its picture", image);
+  const robots = await evaluate(
+    `fetch('/robots.txt').then(r => r.ok ? r.text() : '')`,
+  );
+  say(
+    robots.includes("Disallow: /desk"),
+    "robots.txt keeps crawlers out of the rooms",
+  );
+  await go("/book/kosha%3Agodaan");
+  await until("the book's title", `document.title.startsWith('Godaan')`);
+  await go("/book/kosha%3Anot-a-book");
+  await until(
+    "the not-held page",
+    `document.body.textContent.includes("doesn't hold") || document.body.textContent.includes('doesn’t hold')`,
+  );
+  say(
+    !(await evaluate(`document.title.includes('not-a-book')`)),
+    "a book's page is titled by its name, and only when it is held",
+  );
+  await evaluate(
+    `fetch('/api/v1/session/persona',{method:'POST',headers:{'content-type':'application/json'},body:'{"persona":"aisha"}'}).then(r=>{if(!r.ok)throw new Error('sign-in '+r.status)})`,
+  );
+  mkdirSync(out, { recursive: true });
+  for (const [w, h] of [
+    [1440, 900],
+    [390, 844],
+  ]) {
+    await viewport(w, h);
+    await go("/ask");
+    // Two at the second size: a reader may ask ten questions a minute, and the demo asks some too.
+    for (const [ask, heard] of [
+      ["What fines do I owe?", "You owe"],
+      ["How many books can I borrow?", "With your card you can borrow"],
+      ["Is the library open tomorrow?", "The library is"],
+      ["Show my holds", "is ready on shelf"],
+    ].slice(w < 760 ? 2 : 0)) {
+      await until(
+        "the holder",
+        `!!document.querySelector('.brass-holder input')`,
+      );
+      await evaluate(
+        `(() => { const i = document.querySelector('.brass-holder input'); i.focus(); i.select(); })()`,
+      );
+      await type(ask);
+      await key("Enter");
+      await until(
+        `“${heard}”`,
+        `document.querySelector('main').textContent.includes(${q(heard)})`,
+      );
+    }
+    await sleep(600);
+    writeFileSync(`${out}/ask-records-${w}.png`, await png());
+    say(true, `the librarian answers from records at ${w}px`);
+  }
+};
+
 /**
  * axe on each path at both sizes. Fails on serious and critical violations.
  * One exemption: a spine prints its title, a surname and a call number, and axe wants exactly that run
@@ -238,6 +316,7 @@ await Promise.all([
     );
   }),
   session("librarian", 9353, librarian),
+  session("links", 9358, links),
 ]);
 await Promise.all([
   session(

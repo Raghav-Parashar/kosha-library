@@ -162,12 +162,50 @@ export interface SearchInput extends PageRequest {
   now?: Date | undefined;
 }
 
-/** Below this many word matches, meaning is consulted too. */
+/** Below this many word matches, subjects are read too, and then meaning. */
 export const SEMANTIC_BELOW = 8;
 
+/** Languages a reader may ask for by name. English is most of the shelves, so it narrows nothing. */
+const LANGUAGES = JSON.stringify({
+  hi: "Hindi",
+  bn: "Bengali",
+  gu: "Gujarati",
+  kn: "Kannada",
+  ml: "Malayalam",
+  mr: "Marathi",
+  pa: "Punjabi",
+  sa: "Sanskrit",
+  ta: "Tamil",
+  te: "Telugu",
+  ur: "Urdu",
+});
+
 /**
- * Keyword (weighted full-text) plus trigram search over this library's editions, followed by works
- * close in meaning when the words match little. All user text is bound as parameters.
+ * Editions whose title, subjects and language hold every word asked for ("python programming",
+ * "hindi"). Not in the search index, so it is read only when titles and authors match little.
+ */
+async function subjectIds(
+  db: Db,
+  { libraryId, age }: Pick<SearchInput, "libraryId" | "age">,
+  q: string,
+): Promise<string[]> {
+  const words = sql`to_tsvector('english', e.title || ' ' || array_to_string(e.subjects, ', ') || ' ' || coalesce(${LANGUAGES}::jsonb ->> e.language, ''))`;
+  const r = await db.execute(sql`
+    with q as (select websearch_to_tsquery('english', ${q}) as en)
+    select e.id
+    from edition e, q
+    where e.library_id = ${libraryId}
+      and ${suits(age, sql`e.age_band`)}
+      and ${words} @@ q.en
+    order by ts_rank_cd(${words}, q.en) desc, e.title asc, e.id asc
+    limit 40
+  `);
+  return rowsOf<{ id: string }>(r).map((x) => x.id);
+}
+
+/**
+ * Keyword (weighted full-text) plus trigram search over this library's editions. When those match
+ * little, books on the subject come next (ahead of near-spellings), then works close in meaning. All user text is bound as parameters.
  */
 export async function searchCatalog(
   db: Db,
@@ -204,7 +242,13 @@ export async function searchCatalog(
     fuzzy: number;
     total: string | number;
   }>(result);
-  const total = Number(hits[0]?.total ?? 0);
+  const matched = Number(hits[0]?.total ?? 0);
+  const sparse = offset === 0 && matched < SEMANTIC_BELOW && matched < limit;
+  const found = new Set(hits.map((h) => h.id));
+  const about = sparse
+    ? (await subjectIds(db, input, q)).filter((id) => !found.has(id))
+    : [];
+  const total = matched + about.length;
 
   if (input.log !== false && offset === 0 && input.age === "adult") {
     const lib = await loadLibrary(db, input.libraryId);
@@ -217,6 +261,16 @@ export async function searchCatalog(
   }
 
   const page = hits.slice(0, limit);
+  if (about.length > 0) {
+    // A book on the subject answers better than one that is only spelled a little like the question.
+    const at = page.findIndex((h) => Number(h.keyword) === 0);
+    page.splice(
+      at === -1 ? page.length : at,
+      0,
+      ...about.map((id) => ({ id, keyword: 0, fuzzy: 0, total })),
+    );
+    page.length = Math.min(page.length, limit);
+  }
   // Meaning only adds to a short first page: words the reader typed always come first. The log above
   // keeps the word count, so "nothing found" still tells the librarians what to buy.
   const extra =

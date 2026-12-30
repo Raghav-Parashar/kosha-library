@@ -3,6 +3,6 @@
   "regions": ["sin1"],
   "crons": [
     { "path": "/api/v1/internal/demo-reset", "schedule": "35 19 * * *" },
-    { "path": "/api/v1/internal/daily", "schedule": "5 20 * * *" }
+    { "path": "/api/v1/internal/daily", "schedule": "5 21 * * *" }
   ]
 }

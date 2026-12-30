@@ -8,6 +8,10 @@ export type Intent =
   | "availability"
   | "hold"
   | "renew"
+  | "my_fines"
+  | "my_holds"
+  | "opening"
+  | "rules"
   | "general";
 
 export type Source = "claude" | "groq" | "gemini" | "cloudflare" | "template";
@@ -81,12 +85,49 @@ export interface SimilarBook {
   borrowedTogether: boolean;
 }
 
+/** One of the member's open holds. */
+export interface HoldLine {
+  card: BookCard;
+  ready: boolean;
+  /** Place in the queue while waiting. */
+  position: number | null;
+  /** Local date a ready copy is kept until, and the shelf it waits on. */
+  until: string | null;
+  shelf: string | null;
+  wait: WaitRange | null;
+}
+
+export interface FineLine {
+  title: string;
+  paise: number;
+}
+
+/** Closed days from today on, and the rules for this member's kind of card. */
+export interface LibraryFacts {
+  today: string;
+  closed: { day: string; reason: string }[];
+  rules: {
+    loanDays: number;
+    maxLoans: number;
+    maxRenewals: number;
+    maxHolds: number;
+    holdShelfDays: number;
+    finePerDayPaise: number;
+    graceDays: number;
+    fineCapPaise: number;
+  };
+}
+
 /** What the librarian may do in the library. The server implements it with the session's actor. */
 export interface LibrarianTools {
   searchCatalog(query: string, limit: number): Promise<BookCard[]>;
   getWork(workId: string): Promise<WorkDetail | null>;
   similarWorks(workId: string, limit: number): Promise<SimilarBook[]>;
   myLoans(): Promise<LoanLine[]>;
+  /** The three below answer from records alone; no model is offered them. */
+  myHolds(): Promise<HoldLine[]>;
+  myFines(): Promise<FineLine[]>;
+  libraryFacts(): Promise<LibraryFacts>;
   /** A hold slip, or a refusal when the member already has an open hold or a loan of the work. */
   proposeHold(workId: string): Promise<Proposal | HoldRefusal>;
   proposeRenewal(loanRef: string): Promise<Proposal>;

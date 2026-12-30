@@ -18,10 +18,13 @@ import {
   getLoan,
   getWork,
   isDomainError,
+  listFines,
   listHolds,
   listLoans,
   loadLibrary,
+  localDate,
   readerBand,
+  readerRules,
   searchCatalog,
   similarWorks,
 } from "@kosha/core";
@@ -170,6 +173,57 @@ export function librarianToolsFor(
     },
 
     myLoans,
+
+    async myHolds() {
+      const [page, lib] = await Promise.all([
+        listHolds(db, actor, {
+          status: "open",
+          memberId: actor.memberId,
+          limit: 20,
+          now,
+        }),
+        loadLibrary(db, actor.libraryId),
+      ]);
+      return Promise.all(
+        page.items.map(async (h) => ({
+          // "adult": as with loans, a book they already have a hold on is theirs to ask about.
+          card: toCard(
+            await getEdition(db, actor.libraryId, h.editionId, "adult"),
+          ),
+          ready: h.status === "ready",
+          position: h.position,
+          until: h.readyUntil ? localDate(h.readyUntil, lib.timezone) : null,
+          shelf: h.pickupShelf,
+          wait: h.wait && {
+            lowDays: h.wait.lowDays,
+            highDays: h.wait.highDays,
+            isDemo: h.wait.isDemo,
+          },
+        })),
+      );
+    },
+
+    async myFines() {
+      // Every page: a total that left some out would be wrong.
+      const fines: { title: string; paise: number }[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await listFines(db, actor, {
+          status: "open",
+          memberId: actor.memberId,
+          cursor,
+        });
+        for (const f of page.items)
+          fines.push({
+            title: f.edition?.title ?? "a returned book",
+            paise: f.amountPaise,
+          });
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return fines;
+    },
+
+    libraryFacts: () => readerRules(db, actor, now),
 
     async proposeHold(workId): Promise<Proposal | HoldRefusal> {
       const w = await work_(workId);

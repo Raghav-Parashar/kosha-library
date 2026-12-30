@@ -11,7 +11,7 @@ import {
 } from "./dates";
 import { INSTRUCTIONS, modelMessages } from "./prompt";
 import type { ProviderEntry } from "./providers";
-import { type Route, routeMessage } from "./router";
+import { FACT_INTENTS, type Route, routeMessage } from "./router";
 import { CARE_REPLY, needsCare } from "./safety";
 import { cleanText, LIMITS } from "./sanitise";
 import { templateAnswer } from "./template";
@@ -253,7 +253,11 @@ export async function* runLibrarian(
   const route = routeMessage(message);
   yield { type: "intent", intent: route.intent };
 
-  const live = !o.forceTemplate && o.providers.length > 0;
+  // The records answer these in full, so a model could only get them wrong.
+  const live =
+    !o.forceTemplate &&
+    o.providers.length > 0 &&
+    !FACT_INTENTS.has(route.intent);
   const cache = o.history?.length ? undefined : o.cache;
   if (live && cache) {
     const kept = await recallAnswer(cache, route.intent, message, o.tools);

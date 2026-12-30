@@ -164,7 +164,7 @@ Errors are RFC 9457 `application/problem+json` with a stable `code`, for example
 | POST | `/session/persona` | anyone (demo mode) | `{ "persona": "aisha" \| "ravi" }` sets the HttpOnly cookie |
 | POST | `/session/sign-out` | signed in | Clears the session |
 | GET/POST | `/auth/*` | | Better Auth's own endpoints |
-| GET | `/search?q=&cursor=&limit=` | anyone | Keyword + trigram search, typo-tolerant, logged anonymously |
+| GET | `/search?q=&cursor=&limit=` | anyone | Keyword + trigram search, then subjects and language, typo-tolerant, logged anonymously |
 | GET | `/works/{id}` | anyone | Editions, availability and the estimated wait for a new hold |
 | GET | `/editions?workId=&cursor=&limit=` | anyone | |
 | GET | `/editions/{id}` | anyone | |
@@ -231,6 +231,7 @@ curl -b desk -H 'content-type: application/json' -H "Idempotency-Key: $(uuidgen)
 - **Grounding guard.** Library questions must call a tool first, and an answer is kept only if it cites a book a tool returned this turn, drops no tokens, claims no hold or renewal without a matching proposal, names no date `my_loans` didn't return (a written year must match) unless it echoes a date the member wrote this turn exactly as written, and gives no wait `check_availability` didn't return. Otherwise the template replaces it. A true demo wait the answer didn't label is kept, with " (Wait times here are demo estimates.)" added.
 - **Holds already had.** `propose_hold` makes no slip when the member already has an open hold on the book or has it on loan; the template says so ("You already have a hold on …", "You already have … on loan").
 - **Budget.** `KOSHA_AI_TURNS_PER_DAY` (default 30) caps live model turns per persona session per day (`demo_quota.ai_turns`). Past it, the turn is answered by the template. `0` turns live AI off for every ask; an empty or invalid value means 30. Template-mode asks and asks with no provider cost nothing.
+- **Answers from records.** Questions about the reader's own fines and holds, the days the library is open, and the borrowing rules for their card are answered from the library's records in fixed words, with or without a model (`FACT_INTENTS` in `packages/ai/src/router.ts`). No model is offered those tools, and such a question is never logged as a book the library lacks.
 - **Recent answers.** A repeated question is answered again without a model call for up to an hour (`packages/ai/src/answer-cache.ts`), in Redis or in memory. It costs no turn, and `done` carries `cached: true`.
   - An answer is used again only while every book it names has the same copies, queue and wait as when it was written. Otherwise the model is asked.
   - Never kept: answers that looked at the member's loans or holds, made a slip or named a date, and anything asked mid-conversation. Libraries and age bands never share answers.
@@ -287,7 +288,7 @@ Both are off until their keys are set, use plain HTTP with no SDK, and wait at m
 - `pnpm pipeline:import` matches each work to Open Library, one request a second. The title and the first author's surname must agree; otherwise the work is left as it is. It adds the Open Library id, cover id, popularity, description and extra subjects. Our own title, authors and year always stand.
 - `pnpm pipeline:embed` makes a vector per work with `bge-small-en-v1.5` on Cloudflare Workers AI. It needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (free). Queries use the same model.
 
-**Search** goes by words first. When fewer than 8 books match, books close in meaning follow. Without Cloudflare's settings, or if it takes over 700 ms, search goes by words alone. The search log keeps the word count, so a miss is still a miss for "buy next". `MAX_DISTANCE` in `server/semantic.ts` is a starting value that has not been tuned on real vectors yet.
+**Search** goes by the words of titles and authors first. When fewer than 8 books match, books whose subjects or language hold every word follow ("python programming", "hindi"), then books close in meaning. Without Cloudflare's settings, or if it takes over 700 ms, search goes by words alone. The search log counts matches by words and subjects, not by meaning, so a miss is still a miss for "buy next". `MAX_DISTANCE` in `server/semantic.ts` is a starting value that has not been tuned on real vectors yet.
 
 **Something like…** (`similarWorks` in core, the `similar_works` tool and the template answer) ranks held books by shared author and subjects, joined by reciprocal rank with the nearest vectors when they exist, and with books often borrowed together.
 

@@ -1,9 +1,9 @@
 // Policies and calendar (staff): the rules as they stand, and the days the library is closed.
 // Closing a day moves new due dates past it; loans already out keep the dates they were given.
-import { closedDay, loan, policy } from "@kosha/db";
-import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
+import { closedDay, loan, member, policy } from "@kosha/db";
+import { and, asc, count, eq, gte, isNull, sql } from "drizzle-orm";
 import { type Actor, requireStaff } from "./actor";
-import { audit, type Db, loadLibrary } from "./context";
+import { audit, type Db, loadLibrary, policyFor } from "./context";
 import { isLocalDate, localDate } from "./dates";
 import { cleanText } from "./drafts";
 import { DomainError } from "./errors";
@@ -52,6 +52,62 @@ export async function policyBoard(
     timezone: lib.timezone,
     policies: ps.map(({ id: _id, libraryId: _lib, ...p }) => p),
     closed: days,
+  };
+}
+
+export interface ReaderRules {
+  today: string;
+  /** Closed days from today on. */
+  closed: { day: string; reason: string }[];
+  rules: PolicyNotice;
+}
+
+/** What any signed-in reader may know: when the library is closed, and the rules for their own card. */
+export async function readerRules(
+  db: Db,
+  actor: Actor,
+  now = new Date(),
+): Promise<ReaderRules> {
+  const lib = await loadLibrary(db, actor.libraryId);
+  const today = localDate(now, lib.timezone);
+  const [closed, [me]] = await Promise.all([
+    db
+      .select({ day: closedDay.day, reason: closedDay.reason })
+      .from(closedDay)
+      .where(
+        and(
+          eq(closedDay.libraryId, actor.libraryId),
+          gte(closedDay.day, today),
+        ),
+      )
+      .orderBy(asc(closedDay.day)),
+    db
+      .select({ memberType: member.memberType })
+      .from(member)
+      .where(
+        and(
+          eq(member.id, actor.memberId),
+          eq(member.libraryId, actor.libraryId),
+        ),
+      ),
+  ]);
+  if (!me) throw new DomainError("not_found");
+  const p = await policyFor(db, actor.libraryId, me.memberType);
+  return {
+    today,
+    closed,
+    rules: {
+      memberType: p.memberType,
+      loanDays: p.loanDays,
+      maxLoans: p.maxLoans,
+      maxRenewals: p.maxRenewals,
+      maxHolds: p.maxHolds,
+      finePerDayPaise: p.finePerDayPaise,
+      graceDays: p.graceDays,
+      fineCapPaise: p.fineCapPaise,
+      maxOpenFinesPaise: p.maxOpenFinesPaise,
+      holdShelfDays: p.holdShelfDays,
+    },
   };
 }
 

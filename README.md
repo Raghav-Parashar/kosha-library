@@ -2,6 +2,8 @@
 
 An AI-assisted library system that opens like a book. Search a large catalogue instantly, ask a librarian that only answers from the catalogue, and stamp your own hold slips. Librarians scan an ISBN to catalogue a book and see what to buy next.
 
+**Live demo: https://kosha-library.vercel.app**
+
 Every room is built, for members and for staff. The demo library is entered as Aisha or Ravi; a library of your own has its own cover and real sign-in by card number and password. See [docs/DESIGN.md](docs/DESIGN.md) for the design and [the system spec](docs/superpowers/specs/2026-12-09-kosha-library-design.md) for architecture.
 
 ## Develop

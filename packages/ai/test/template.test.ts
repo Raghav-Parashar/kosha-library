@@ -2,7 +2,90 @@ import { describe, expect, it } from "vitest";
 import { routeMessage } from "../src/router";
 import { formatDay, templateAnswer } from "../src/template";
 import type { HoldRefusal } from "../src/types";
-import { fakeTools, KLARA, LOANS, ROBOT } from "./fakes";
+import { FACTS, fakeTools, KLARA, LOANS, ROBOT } from "./fakes";
+
+describe("answers from the library's own records", () => {
+  const ask = async (message: string, over = {}) => {
+    const { tools, calls } = fakeTools(over);
+    const r = await templateAnswer(routeMessage(message), tools);
+    // A question about the library is never logged as a book it lacks.
+    expect(calls.some((c) => c.startsWith("search:"))).toBe(false);
+    return r;
+  };
+
+  it("fines: the total and what each is for", async () => {
+    expect((await ask("What fines do I owe?")).text).toBe(
+      "You owe ₹38.50: ₹36 for Godaan, ₹2.50 for Emma. You can pay at the desk.",
+    );
+    const none = await ask("do I owe anything", { myFines: async () => [] });
+    expect(none.text).toBe("You owe nothing. No fines are open.");
+  });
+
+  it("holds: what is ready and the place in each queue", async () => {
+    const r = await ask("my holds");
+    expect(r.text).toBe(
+      "You have 2 holds. [[work:kosha:the-wild-robot]] is ready on shelf H-2, kept until 12 Dec. For [[work:kosha:klara-and-the-sun]] you are number 3 in the queue, about 9–16 days (demo estimate).",
+    );
+    expect(r.cards).toEqual([ROBOT, KLARA]);
+    const [ready, waiting] = await fakeTools().tools.myHolds();
+    const turned = await ask("my holds", {
+      myHolds: async () => [waiting, ready],
+    });
+    expect(turned.text).toBe(r.text);
+  });
+
+  it.each([
+    [
+      "Is the library open today?",
+      "The library is open today. The next closed day is Friday 25 Dec (Christmas).",
+    ],
+    [
+      "when is the library open tomorrow?",
+      "The library is closed tomorrow, Friday 25 Dec (Christmas). It opens again on Monday 28 Dec.",
+    ],
+    [
+      "are you open on sunday",
+      "The library is closed on Sunday 27 Dec (Winter break). It opens again on Monday 28 Dec.",
+    ],
+    [
+      "Is the library open on Wednesday?",
+      "The library is open on Wednesday 30 Dec. The next closed day is Friday 1 Jan (New Year).",
+    ],
+    ["library hours", "The library is open today."],
+  ])("opening: %s", async (message, said) => {
+    const { text } = await ask(message);
+    expect(text.startsWith(said)).toBe(true);
+    expect(text).toContain("I don’t have its hours");
+  });
+
+  it("rules: the reader's own card", async () => {
+    expect((await ask("How many books can I borrow?")).text).toBe(
+      "With your card you can borrow 4 books at a time, for 14 days. You can renew each one 2 times, if no one is waiting. You can have 5 holds open, and a ready book waits 3 days for you. Late books cost ₹2 a day after 1 day’s grace, up to ₹100 a book.",
+    );
+    const strict = await ask("borrowing rules", {
+      libraryFacts: async () => ({
+        ...FACTS,
+        rules: { ...FACTS.rules, maxRenewals: 0, finePerDayPaise: 0 },
+      }),
+    });
+    expect(strict.text).toContain("Loans can’t be renewed.");
+    expect(strict.text).toContain("There are no late fines.");
+  });
+
+  it("author: only for the book named", async () => {
+    const { tools } = fakeTools();
+    const said = async (m: string) =>
+      (await templateAnswer(routeMessage(m), tools)).text;
+    expect(await said("Who wrote Godaan?")).toBe(
+      "[[work:kosha:godaan]] is by A. Author.",
+    );
+    const near = fakeTools({ searchCatalog: async () => [ROBOT] });
+    expect(
+      (await templateAnswer(routeMessage("Who wrote Robo Dog?"), near.tools))
+        .text,
+    ).not.toContain(" is by ");
+  });
+});
 
 describe("templateAnswer", () => {
   it("find: lists what the catalogue holds and what is on the shelf", async () => {
@@ -105,7 +188,7 @@ describe("templateAnswer", () => {
     const { tools } = fakeTools();
     const r = await templateAnswer({ intent: "general", query: "" }, tools);
     expect(r.text).toBe(
-      "Ask me for a book by title, author or subject, about what you have out, or to hold or renew a book.",
+      "Ask me for a book by title, author or subject, about your loans, holds and fines, or when the library is open. I can also fill in a slip to hold or renew a book.",
     );
   });
 

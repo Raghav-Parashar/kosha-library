@@ -58,7 +58,7 @@ Preview deployments have no database unless you give the Preview environment its
 
 **The nightly reset wipes the demo library's loans, holds and fines.** For a real library, remove the `demo-reset` line from `vercel.json` and leave `KOSHA_DEMO_MODE` unset. Add your own library as below: the demo library itself takes no registrations.
 
-Vercel's free plan runs a job at any minute within its hour. The reset is set for 19:35 UTC, so it always lands after midnight in India and the demo's "today" is right.
+Vercel's free plan runs a job at any minute within its hour. The reset is set for 19:35 UTC, so it always lands after midnight in India and the demo's "today" is right. In practice a job can start up to an hour after its time (a reset seen on 29 December ran at 20:31), so the daily job is set for 21:05, clear of the reset.
 
 ## More than one library
 
